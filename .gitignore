@@ -1,0 +1,47 @@
+# Logs
+logs
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+lerna-debug.log*
+deploy-cos.mjs
+node_modules
+.DS_Store
+dist
+dist-ssr
+coverage
+*.local
+
+# env files
+.env*
+!.env.example
+!.env.*.example
+
+/cypress/videos/
+/cypress/screenshots/
+
+# Editor directories and files
+.vscode/
+.idea
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?
+
+*.tsbuildinfo
+
+# AI / agent files
+.claude/
+.cursor/
+.aider*
+CLAUDE.md
+AGENTS.md
+
+# Package lock files
+package-lock.json
+pnpm-lock.yaml
+yarn.lock
+bun.lock
