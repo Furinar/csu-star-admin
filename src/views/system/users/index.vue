@@ -25,6 +25,7 @@ import JsonPreview from '@/components/admin/JsonPreview.vue'
 import PageIntro from '@/components/admin/PageIntro.vue'
 import StatusTag from '@/components/admin/StatusTag.vue'
 import { formatDateTime, resolveErrorMessage, roleLabel, trimOrUndefined } from '@/utils/admin'
+import { sha256Hex } from '@/utils/crypto'
 
 import type { AdminUserItem, AdminUserViolationItem } from '@/types/admin'
 import type { DataTableColumns } from 'naive-ui'
@@ -397,9 +398,10 @@ async function submitCreateUser() {
   }
   acting.value = true
   try {
+    const password = await sha256Hex(createModal.password)
     await createAdminUser({
       email: createModal.email.trim(),
-      password: createModal.password,
+      password,
       nickname: trimOrUndefined(createModal.nickname),
       avatar_url: trimOrUndefined(createModal.avatar_url),
       role: createModal.role,
@@ -427,10 +429,11 @@ async function submitEditUser() {
   }
   acting.value = true
   try {
+    const password = trimOrUndefined(editModal.password)
     await updateAdminUser(editModal.id, {
       email: editModal.email.trim(),
       nickname: editModal.nickname.trim(),
-      password: trimOrUndefined(editModal.password),
+      password: password ? await sha256Hex(password) : undefined,
     })
     message.success('用户信息已更新')
     closeEditModal()
