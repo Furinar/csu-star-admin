@@ -275,8 +275,10 @@ export interface SupplementRequestItem {
   teacher_name?: string
   department_id?: number | null
   department_name?: string
+  related_course_ids?: string[]
   related_course_name?: string
   related_course_names?: string[]
+  related_teacher_ids?: string[]
   related_teacher_names?: string[]
   course_name?: string
   course_type?: string
