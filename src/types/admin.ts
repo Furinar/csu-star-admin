@@ -130,6 +130,12 @@ export interface AdminUserCreatePayload {
   role?: 'user' | 'auditor' | 'admin'
 }
 
+export interface AdminUserUpdatePayload {
+  email?: string
+  password?: string
+  nickname?: string
+}
+
 export interface AdminUserItem {
   id: string
   email?: string | null

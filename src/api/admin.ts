@@ -14,6 +14,7 @@ import type {
   AdminTeacherItem,
   AdminTeacherRelationItem,
   AdminUserItem,
+  AdminUserUpdatePayload,
   AdminUserViolationItem,
   AnnouncementPayload,
   CorrectionHandlePayload,
@@ -373,6 +374,16 @@ export function createAdminUser(payload: AdminUserCreatePayload) {
     request<AdminUserItem>({
       url: '/admin/users',
       method: 'post',
+      data: payload,
+    }),
+  )
+}
+
+export function updateAdminUser(id: string, payload: AdminUserUpdatePayload) {
+  return unwrapResponse(
+    request<AdminUserItem>({
+      url: `/admin/users/${id}`,
+      method: 'put',
       data: payload,
     }),
   )

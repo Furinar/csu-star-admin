@@ -19,6 +19,7 @@ import {
   listUsers,
   sendUserNotification,
   unbanUser,
+  updateAdminUser,
 } from '@/api'
 import JsonPreview from '@/components/admin/JsonPreview.vue'
 import PageIntro from '@/components/admin/PageIntro.vue'
@@ -70,6 +71,13 @@ const createModal = reactive({
   avatar_url: '',
   role: 'user' as 'user' | 'auditor' | 'admin',
 })
+const editModal = reactive({
+  show: false,
+  id: '',
+  email: '',
+  password: '',
+  nickname: '',
+})
 
 const columns = computed<DataTableColumns<AdminUserItem>>(() => [
   { title: '用户ID', key: 'id', width: 160 },
@@ -115,8 +123,18 @@ const columns = computed<DataTableColumns<AdminUserItem>>(() => [
   {
     title: '操作',
     key: 'actions',
-    width: 400,
+    width: 460,
     render: (row) => [
+      h(
+        NButton,
+        {
+          size: 'small',
+          secondary: true,
+          style: 'margin-right: 8px;',
+          onClick: () => openEditModal(row),
+        },
+        { default: () => '编辑' },
+      ),
       h(
         NButton,
         {
@@ -256,6 +274,22 @@ function closeCreateModal() {
   createModal.role = 'user'
 }
 
+function openEditModal(row: AdminUserItem) {
+  editModal.show = true
+  editModal.id = row.id
+  editModal.email = row.email || ''
+  editModal.password = ''
+  editModal.nickname = row.nickname || ''
+}
+
+function closeEditModal() {
+  editModal.show = false
+  editModal.id = ''
+  editModal.email = ''
+  editModal.password = ''
+  editModal.nickname = ''
+}
+
 async function loadViolations() {
   if (!violationModal.row) return
   violationModal.loading = true
@@ -381,6 +415,33 @@ async function submitCreateUser() {
   }
 }
 
+async function submitEditUser() {
+  if (!editModal.id) return
+  if (!editModal.email.trim()) {
+    message.error('请输入账号邮箱')
+    return
+  }
+  if (!editModal.nickname.trim()) {
+    message.error('请输入用户昵称')
+    return
+  }
+  acting.value = true
+  try {
+    await updateAdminUser(editModal.id, {
+      email: editModal.email.trim(),
+      nickname: editModal.nickname.trim(),
+      password: trimOrUndefined(editModal.password),
+    })
+    message.success('用户信息已更新')
+    closeEditModal()
+    await loadUsers()
+  } catch (error) {
+    message.error(resolveErrorMessage(error))
+  } finally {
+    acting.value = false
+  }
+}
+
 onMounted(() => {
   void loadUsers()
 })
@@ -390,7 +451,7 @@ onMounted(() => {
   <div class="flex h-full flex-col gap-4 overflow-auto p-4">
     <PageIntro
       title="用户管理"
-      description="管理员可筛选用户、查看系统风控违规记录、封禁解封账号、手动调整积分，并向单个用户发送系统通知。"
+      description="管理员可筛选用户、修改账号资料、查看系统风控违规记录、封禁解封账号、手动调整积分，并向单个用户发送系统通知。"
     />
 
     <NCard class="rounded-xl">
@@ -509,6 +570,44 @@ onMounted(() => {
             @click="submitCreateUser"
           >
             确认创建
+          </NButton>
+        </div>
+      </div>
+    </NModal>
+
+    <NModal
+      v-model:show="editModal.show"
+      preset="card"
+      title="编辑用户"
+      class="max-w-xl"
+      @after-leave="closeEditModal"
+    >
+      <div class="space-y-4">
+        <div class="rounded-lg bg-neutral-100 p-3 text-sm dark:bg-neutral-850">
+          支持修改用户昵称、账号邮箱和密码。密码留空时不会变更。
+        </div>
+        <NInput
+          v-model:value="editModal.email"
+          placeholder="请输入校园邮箱，例如 123456@csu.edu.cn"
+        />
+        <NInput
+          v-model:value="editModal.nickname"
+          placeholder="请输入用户昵称"
+        />
+        <NInput
+          v-model:value="editModal.password"
+          type="password"
+          show-password-on="mousedown"
+          placeholder="请输入新密码，留空则不修改"
+        />
+        <div class="flex justify-end gap-3">
+          <NButton @click="closeEditModal">取消</NButton>
+          <NButton
+            type="primary"
+            :loading="acting"
+            @click="submitEditUser"
+          >
+            保存修改
           </NButton>
         </div>
       </div>
