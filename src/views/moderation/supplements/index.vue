@@ -259,6 +259,12 @@ onMounted(() => {
             >
               {{ courseTypeLabel(detail.item.course_type) }}
             </NDescriptionsItem>
+            <NDescriptionsItem
+              v-if="detail.item.request_type === 'course'"
+              label="关联教师"
+            >
+              {{ detail.item.related_teacher_names?.length ? detail.item.related_teacher_names.join('、') : '—' }}
+            </NDescriptionsItem>
             <NDescriptionsItem label="备注">{{ detail.item.remark || '—' }}</NDescriptionsItem>
             <NDescriptionsItem label="提交时间">{{ formatDateTime(detail.item.created_at) }}</NDescriptionsItem>
           </NDescriptions>
