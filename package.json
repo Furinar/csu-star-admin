@@ -10,7 +10,8 @@
   "scripts": {
     "dev": "vite",
     "build": "run-p type-check \"build-only {@}\" --",
-    "deploy:cos": "node ./scripts/deploy-cos.mjs",
+    "deploy:cos": "run-s build deploy:cos:only",
+    "deploy:cos:only": "node ./scripts/deploy-cos.mjs",
     "preview": "vite preview",
     "test:unit": "vitest",
     "build-only": "vite build",
