@@ -245,7 +245,7 @@ onMounted(() => {
               v-if="detail.item.request_type === 'teacher'"
               label="关联课程"
             >
-              {{ detail.item.related_course_name || '—' }}
+              {{ detail.item.related_course_names?.length ? detail.item.related_course_names.join('、') : (detail.item.related_course_name || '—') }}
             </NDescriptionsItem>
             <NDescriptionsItem
               v-if="detail.item.request_type === 'course'"
