@@ -38,6 +38,7 @@ const loading = ref(false)
 const saving = ref(false)
 const rows = ref<AdminTeacherItem[]>([])
 const departments = ref<DepartmentItem[]>([])
+const departmentsLoading = ref(false)
 const total = ref(0)
 const filters = reactive({
   status: '',
@@ -91,6 +92,7 @@ const relatedCourseIds = computed(() => new Set(relationRows.value.map((item) =>
 const filteredRelationCandidates = computed(() =>
   relationCandidates.value.filter((item) => !relatedCourseIds.value.has(item.id)),
 )
+let departmentsPromise: Promise<void> | null = null
 
 const columns = computed<DataTableColumns<AdminTeacherItem>>(() => {
   const base: DataTableColumns<AdminTeacherItem> = [
@@ -233,13 +235,15 @@ function resetModal() {
   }
 }
 
-function openCreate() {
+async function openCreate() {
+  await ensureDepartmentsLoaded()
   resetModal()
   modal.mode = 'create'
   modal.show = true
 }
 
-function openEdit(row: AdminTeacherItem) {
+async function openEdit(row: AdminTeacherItem) {
+  await ensureDepartmentsLoaded()
   modal.mode = 'edit'
   modal.show = true
   modal.id = row.id
@@ -288,11 +292,69 @@ async function loadTeachers() {
 }
 
 async function loadDepartments() {
+  departmentsLoading.value = true
   try {
     departments.value = await getDepartments()
   } catch (error) {
     message.error(resolveErrorMessage(error))
+    throw error
+  } finally {
+    departmentsLoading.value = false
   }
+}
+
+async function ensureDepartmentsLoaded(force = false) {
+  if (!force && departments.value.length > 0) return
+  if (departmentsPromise) return departmentsPromise
+  departmentsPromise = loadDepartments().finally(() => {
+    departmentsPromise = null
+  })
+  return departmentsPromise
+}
+
+function handleDepartmentDropdown(show: boolean) {
+  if (!show) return
+  void ensureDepartmentsLoaded()
+}
+
+async function bootstrapPage() {
+  await loadTeachers()
+  void ensureDepartmentsLoaded()
+}
+
+async function handleQuery() {
+  filters.page = 1
+  await loadTeachers()
+}
+
+async function handlePageChange(page: number) {
+  filters.page = page
+  await loadTeachers()
+}
+
+async function handlePageSizeChange(size: number) {
+  filters.size = size
+  filters.page = 1
+  await loadTeachers()
+}
+
+async function handleDepartmentFilterChange(value: number | null) {
+  filters.department_id = value ?? undefined
+  await handleQuery()
+}
+
+async function handleStatusFilterChange(value: string | null) {
+  filters.status = value ?? ''
+  await handleQuery()
+}
+
+async function handleKeywordEnter() {
+  await handleQuery()
+}
+
+async function handleModalDepartmentShow(show: boolean) {
+  if (!show) return
+  await ensureDepartmentsLoaded()
 }
 
 async function submitTeacher() {
@@ -433,7 +495,7 @@ async function unlinkCourse(row: AdminTeacherRelationItem) {
 }
 
 onMounted(() => {
-  void Promise.all([loadTeachers(), loadDepartments()])
+  void bootstrapPage()
 })
 </script>
 
@@ -451,6 +513,7 @@ onMounted(() => {
           clearable
           placeholder="搜索教师姓名"
           class="w-64"
+          @keydown.enter.prevent="handleKeywordEnter"
         />
         <NSelect
           v-model:value="filters.status"
@@ -461,6 +524,7 @@ onMounted(() => {
             { label: '正常', value: 'active' },
             { label: '已删除', value: 'deleted' },
           ]"
+          @update:value="handleStatusFilterChange"
         />
         <NSelect
           v-model:value="filters.department_id"
@@ -468,10 +532,13 @@ onMounted(() => {
           placeholder="学院"
           class="w-64"
           :options="departments.map((item) => ({ label: item.name, value: item.id }))"
+          :loading="departmentsLoading"
+          @update:show="handleDepartmentDropdown"
+          @update:value="handleDepartmentFilterChange"
         />
         <NButton
           type="primary"
-          @click="loadTeachers"
+          @click="handleQuery"
         >
           查询
         </NButton>
@@ -501,15 +568,8 @@ onMounted(() => {
           page: filters.page,
           pageSize: filters.size,
           itemCount: total,
-          onUpdatePage: (page: number) => {
-            filters.page = page
-            loadTeachers()
-          },
-          onUpdatePageSize: (size: number) => {
-            filters.size = size
-            filters.page = 1
-            loadTeachers()
-          },
+          onUpdatePage: handlePageChange,
+          onUpdatePageSize: handlePageSizeChange,
         }"
       />
     </NCard>
@@ -529,6 +589,8 @@ onMounted(() => {
           v-model:value="modal.form.department_id"
           placeholder="选择学院"
           :options="departments.map((item) => ({ label: item.name, value: item.id }))"
+          :loading="departmentsLoading"
+          @update:show="handleModalDepartmentShow"
         />
         <NInput
           v-model:value="modal.form.title"
