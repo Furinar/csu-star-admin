@@ -14,6 +14,7 @@ import { computed, h, onMounted, reactive, ref } from 'vue'
 import {
   adjustUserPoints,
   banUser,
+  createAdminUser,
   listUserViolations,
   listUsers,
   sendUserNotification,
@@ -22,7 +23,7 @@ import {
 import JsonPreview from '@/components/admin/JsonPreview.vue'
 import PageIntro from '@/components/admin/PageIntro.vue'
 import StatusTag from '@/components/admin/StatusTag.vue'
-import { formatDateTime, resolveErrorMessage, roleLabel } from '@/utils/admin'
+import { formatDateTime, resolveErrorMessage, roleLabel, trimOrUndefined } from '@/utils/admin'
 
 import type { AdminUserItem, AdminUserViolationItem } from '@/types/admin'
 import type { DataTableColumns } from 'naive-ui'
@@ -60,6 +61,14 @@ const violationModal = reactive({
   total: 0,
   page: 1,
   size: 10,
+})
+const createModal = reactive({
+  show: false,
+  email: '',
+  password: '',
+  nickname: '',
+  avatar_url: '',
+  role: 'user' as 'user' | 'auditor' | 'admin',
 })
 
 const columns = computed<DataTableColumns<AdminUserItem>>(() => [
@@ -229,6 +238,24 @@ function closeViolationModal() {
   violationModal.total = 0
 }
 
+function openCreateModal() {
+  createModal.show = true
+  createModal.email = ''
+  createModal.password = ''
+  createModal.nickname = ''
+  createModal.avatar_url = ''
+  createModal.role = 'user'
+}
+
+function closeCreateModal() {
+  createModal.show = false
+  createModal.email = ''
+  createModal.password = ''
+  createModal.nickname = ''
+  createModal.avatar_url = ''
+  createModal.role = 'user'
+}
+
 async function loadViolations() {
   if (!violationModal.row) return
   violationModal.loading = true
@@ -325,6 +352,35 @@ async function submitAction() {
   }
 }
 
+async function submitCreateUser() {
+  if (!createModal.email.trim()) {
+    message.error('请输入校园邮箱')
+    return
+  }
+  if (!createModal.password.trim()) {
+    message.error('请输入初始密码')
+    return
+  }
+  acting.value = true
+  try {
+    await createAdminUser({
+      email: createModal.email.trim(),
+      password: createModal.password,
+      nickname: trimOrUndefined(createModal.nickname),
+      avatar_url: trimOrUndefined(createModal.avatar_url),
+      role: createModal.role,
+    })
+    message.success('用户已创建')
+    closeCreateModal()
+    filters.page = 1
+    await loadUsers()
+  } catch (error) {
+    message.error(resolveErrorMessage(error))
+  } finally {
+    acting.value = false
+  }
+}
+
 onMounted(() => {
   void loadUsers()
 })
@@ -372,6 +428,13 @@ onMounted(() => {
         >
           查询
         </NButton>
+        <NButton
+          secondary
+          type="primary"
+          @click="openCreateModal"
+        >
+          手动注册用户
+        </NButton>
       </div>
     </NCard>
 
@@ -400,6 +463,56 @@ onMounted(() => {
         }"
       />
     </NCard>
+
+    <NModal
+      v-model:show="createModal.show"
+      preset="card"
+      title="手动注册用户"
+      class="max-w-xl"
+      @after-leave="closeCreateModal"
+    >
+      <div class="space-y-4">
+        <div class="rounded-lg bg-neutral-100 p-3 text-sm dark:bg-neutral-850">
+          仅支持 `@csu.edu.cn` 校园邮箱，创建后邮箱默认视为已验证。
+        </div>
+        <NInput
+          v-model:value="createModal.email"
+          placeholder="请输入校园邮箱，例如 123456@csu.edu.cn"
+        />
+        <NInput
+          v-model:value="createModal.password"
+          type="password"
+          show-password-on="mousedown"
+          placeholder="请输入初始密码，至少 8 位"
+        />
+        <NInput
+          v-model:value="createModal.nickname"
+          placeholder="请输入昵称，不填则自动生成"
+        />
+        <NInput
+          v-model:value="createModal.avatar_url"
+          placeholder="请输入头像地址，可选"
+        />
+        <NSelect
+          v-model:value="createModal.role"
+          :options="[
+            { label: '普通用户', value: 'user' },
+            { label: '审核员', value: 'auditor' },
+            { label: '管理员', value: 'admin' },
+          ]"
+        />
+        <div class="flex justify-end gap-3">
+          <NButton @click="closeCreateModal">取消</NButton>
+          <NButton
+            type="primary"
+            :loading="acting"
+            @click="submitCreateUser"
+          >
+            确认创建
+          </NButton>
+        </div>
+      </div>
+    </NModal>
 
     <NModal
       v-model:show="actionModal.show"

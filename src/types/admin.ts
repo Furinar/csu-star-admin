@@ -122,6 +122,14 @@ export interface ResourceDeletePayload {
   reason: string
 }
 
+export interface AdminUserCreatePayload {
+  email: string
+  password: string
+  nickname?: string
+  avatar_url?: string
+  role?: 'user' | 'auditor' | 'admin'
+}
+
 export interface AdminUserItem {
   id: string
   email?: string | null

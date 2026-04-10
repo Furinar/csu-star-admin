@@ -6,6 +6,7 @@ import type {
   AdminCorrectionItem,
   AdminCourseItem,
   AdminCourseRelationItem,
+  AdminUserCreatePayload,
   AdminFeedbackItem,
   AdminReportItem,
   AdminResourceItem,
@@ -365,6 +366,16 @@ export function listUsers(params: {
     method: 'get',
     params: getPageParams(params),
   }).then(unwrapPageData)
+}
+
+export function createAdminUser(payload: AdminUserCreatePayload) {
+  return unwrapResponse(
+    request<AdminUserItem>({
+      url: '/admin/users',
+      method: 'post',
+      data: payload,
+    }),
+  )
 }
 
 export function listUserViolations(id: string, params?: { page?: number; size?: number }) {
