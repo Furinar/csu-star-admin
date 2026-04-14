@@ -173,7 +173,7 @@ onMounted(() => {
         <NInput
           v-model:value="filters.keyword"
           clearable
-          placeholder="搜索申请人、课程、老师或联系方式"
+          placeholder="搜索申请人、申请内容或联系方式"
           class="w-72"
         />
         <NButton
@@ -242,12 +242,6 @@ onMounted(() => {
               {{ detail.item.department_name || '—' }}
             </NDescriptionsItem>
             <NDescriptionsItem
-              v-if="detail.item.request_type === 'teacher'"
-              label="关联课程"
-            >
-              {{ detail.item.related_course_names?.length ? detail.item.related_course_names.join('、') : (detail.item.related_course_name || '—') }}
-            </NDescriptionsItem>
-            <NDescriptionsItem
               v-if="detail.item.request_type === 'course'"
               label="课程名称"
             >
@@ -258,12 +252,6 @@ onMounted(() => {
               label="课程类型"
             >
               {{ courseTypeLabel(detail.item.course_type) }}
-            </NDescriptionsItem>
-            <NDescriptionsItem
-              v-if="detail.item.request_type === 'course'"
-              label="关联教师"
-            >
-              {{ detail.item.related_teacher_names?.length ? detail.item.related_teacher_names.join('、') : '—' }}
             </NDescriptionsItem>
             <NDescriptionsItem label="备注">{{ detail.item.remark || '—' }}</NDescriptionsItem>
             <NDescriptionsItem label="提交时间">{{ formatDateTime(detail.item.created_at) }}</NDescriptionsItem>
