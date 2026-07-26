@@ -184,6 +184,15 @@ export const pinnedDict = defineBoolDict('pinned', { label: '置顶', type: 'war
 
 export const yesNoDict = defineBoolDict('yes_no', { label: '是' }, { label: '否' })
 
+/* ---------------- 邮件通道 ---------------- */
+
+export const tlsModeDict = defineDict('tls_mode', {
+  implicit: { label: '隐式 TLS（465）' },
+  starttls: { label: 'STARTTLS（25 / 587）' },
+})
+
+export const enabledDict = defineBoolDict('enabled', { label: '启用', type: 'success' }, { label: '停用' })
+
 /* ---------------- 审计日志 ---------------- */
 
 export const auditActionDict = defineDict('audit_action', {
@@ -214,23 +223,44 @@ export const auditTargetTypeDict = defineDict('audit_target_type', {
 })
 
 /**
- * 后端把 action='approve' 复用在了十余种「正向写操作」上（处理举报、采纳纠错、回复反馈、
- * 创建/编辑公告与课程与教师、建立关联、发送通知），而 create/update 只用于用户。
- * 于是「approve + course」的真实含义是「管理员编辑了课程」，直接显示「通过」会误导。
+ * (action, target_type) 复合标签表。
  *
- * 这个复合表在前端消歧。即使将来后端拆分了常量，历史日志行仍是旧值，这张表要长期保留。
+ * 两个必须保留它的理由：
+ * 1. 历史日志行里 approve 仍然承载着「创建公告 / 编辑课程 / 回复反馈 / 建立关联 / 发送通知」
+ *    等十余种含义（后端已改用 create/update，但存量数据改不了），不消歧就会显示成「通过」。
+ * 2. 即便用新的 create/update，「create + notification」说成「创建」也不如「发送通知」清楚。
  */
 const AUDIT_ACTION_BY_TARGET: Partial<Record<string, Record<string, string>>> = {
+  // 存量数据专用：这些组合在新代码里不会再产生
   approve: {
-    announcement: '保存公告',
+    announcement: '保存公告（旧）',
     correction: '采纳纠错',
-    course: '编辑课程',
-    course_teacher_relation: '建立关联',
-    feedback: '回复反馈',
-    notification: '发送通知',
+    course: '编辑课程（旧）',
+    course_teacher_relation: '建立关联（旧）',
+    feedback: '回复反馈（旧）',
+    notification: '发送通知（旧）',
     report: '处理举报',
     resource: '通过资源',
+    teacher: '编辑教师（旧）',
+  },
+  create: {
+    announcement: '新建公告',
+    course: '新建课程',
+    course_teacher_relation: '建立关联',
+    notification: '发送通知',
+    teacher: '新建教师',
+    user: '创建用户',
+  },
+  delete: {
+    course_teacher_relation: '取消关联',
+  },
+  update: {
+    announcement: '编辑公告',
+    course: '编辑课程',
+    course_teacher_relation: '恢复关联',
+    feedback: '回复反馈',
     teacher: '编辑教师',
+    user: '编辑用户',
   },
 }
 

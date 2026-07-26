@@ -167,6 +167,10 @@ export function listAnnouncements(params: { page?: number; size?: number }) {
   }).then(unwrapPageData)
 }
 
+/*
+ * create / update 的返回体与列表接口是同一个 DTO（后端在事务提交后统一回读），
+ * 所以可以安全地直接用来做乐观更新，不必整表重载。
+ */
 export function createAnnouncement(
   payload: Required<Pick<AnnouncementPayload, 'title' | 'content'>> & AnnouncementPayload,
 ) {
@@ -254,7 +258,7 @@ export function listCourseRelations(courseId: string) {
 
 export function addCourseRelation(courseId: string, teacherId: string) {
   return unwrapResponse(
-    request({
+    request<unknown>({
       url: `/admin/courses/${courseId}/relations`,
       method: 'post',
       data: { teacher_id: teacherId },
@@ -327,7 +331,7 @@ export function listTeacherRelations(teacherId: string) {
 
 export function addTeacherRelation(teacherId: string, courseId: string) {
   return unwrapResponse(
-    request({
+    request<unknown>({
       url: `/admin/teachers/${teacherId}/relations`,
       method: 'post',
       data: { course_id: courseId },

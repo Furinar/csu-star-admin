@@ -26,6 +26,7 @@ import {
   updateMailProvider,
 } from '@/api'
 import PageIntro from '@/components/admin/PageIntro.vue'
+import { enabledDict, tlsModeDict } from '@/constants'
 import { formatDateTime, resolveErrorMessage } from '@/utils/admin'
 
 import type { MailProviderItem, MailProviderKind, MailProviderPayload } from '@/types/admin'
@@ -77,10 +78,8 @@ const kindOptions = (Object.keys(KIND_PRESETS) as MailProviderKind[]).map((kind)
   value: kind,
 }))
 
-const tlsOptions = [
-  { label: 'implicit（465，连接即 TLS）', value: 'implicit' },
-  { label: 'starttls（25 / 587）', value: 'starttls' },
-]
+// 下拉选项与表格渲染同源，不会再出现「表单写中文、列表显示英文码」
+const tlsOptions = tlsModeDict.options()
 
 const emptyForm = (): MailProviderPayload => ({
   name: '',
@@ -278,7 +277,7 @@ const columns = computed<DataTableColumns<MailProviderItem>>(() => [
   {
     title: '服务器',
     key: 'host',
-    render: (row) => `${row.host}:${row.port} (${row.tls_mode || 'implicit'})`,
+    render: (row) => `${row.host}:${row.port} · ${tlsModeDict.label(row.tls_mode || 'implicit')}`,
   },
   { title: '发信地址', key: 'from_email_addr' },
   {
@@ -298,8 +297,8 @@ const columns = computed<DataTableColumns<MailProviderItem>>(() => [
     render: (row) =>
       h(
         NTag,
-        { size: 'small', type: row.enabled ? 'success' : 'default', bordered: false },
-        { default: () => (row.enabled ? '启用' : '停用') },
+        { bordered: false, size: 'small', type: enabledDict.tagType(row.enabled) },
+        { default: () => enabledDict.label(row.enabled) },
       ),
   },
   {

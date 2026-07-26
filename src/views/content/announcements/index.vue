@@ -1,6 +1,6 @@
 <script setup lang="tsx">
-import { NButton, NCard, NDataTable, NInput, NModal, NSelect, NSwitch, useMessage } from 'naive-ui'
-import { computed, h, onMounted, reactive, ref } from 'vue'
+import { NButton, NCard, NDataTable, NInput, NModal, NSelect, NSwitch, NTag, useMessage } from 'naive-ui'
+import { computed, h, reactive, ref } from 'vue'
 
 import {
   createAnnouncement,
@@ -9,11 +9,13 @@ import {
   updateAnnouncement,
 } from '@/api'
 import PageIntro from '@/components/admin/PageIntro.vue'
-import StatusTag from '@/components/admin/StatusTag.vue'
+import { useAdminTable } from '@/composables'
+import { announcementPublishDict, announcementTypeDict, pinnedDict } from '@/constants'
 import { useUserStore } from '@/stores'
-import { formatDateTime, resolveErrorMessage } from '@/utils/admin'
+import { resolveErrorMessage } from '@/utils/admin'
+import { boolColumn, dateTimeColumn, enumColumn, idColumn, textColumn } from '@/utils/table-columns'
 
-import type { AdminAnnouncementItem, AnnouncementPayload } from '@/types/admin'
+import type { AdminAnnouncementItem, AnnouncementPayload, AnnouncementType } from '@/types/admin'
 import type { DataTableColumns } from 'naive-ui'
 
 defineOptions({
@@ -23,12 +25,10 @@ defineOptions({
 const message = useMessage()
 const userStore = useUserStore()
 const canEdit = computed(() => userStore.user.role === 'admin')
-const loading = ref(false)
 const saving = ref(false)
-const rows = ref<AdminAnnouncementItem[]>([])
-const total = ref(0)
-const page = ref(1)
-const size = ref(10)
+
+const { loading, pagination, refresh, rows } = useAdminTable(listAnnouncements, {})
+
 const modal = reactive<{
   show: boolean
   mode: 'create' | 'edit'
@@ -36,7 +36,7 @@ const modal = reactive<{
   form: {
     title: string
     content: string
-    type: 'notice' | 'maintenance' | 'feature'
+    type: AnnouncementType
     is_pinned: boolean
     is_published: boolean
   }
@@ -55,27 +55,31 @@ const modal = reactive<{
 
 const columns = computed<DataTableColumns<AdminAnnouncementItem>>(() => {
   const base: DataTableColumns<AdminAnnouncementItem> = [
-    { title: '公告ID', key: 'id', width: 160 },
-    { title: '标题', key: 'title', minWidth: 220 },
-    { title: '类型', key: 'type', width: 140 },
+    idColumn('公告ID', 'id'),
+    textColumn('标题', 'title', { minWidth: 220 }),
+    enumColumn('类型', 'type', announcementTypeDict, { width: 100 }),
     {
-      title: '发布状态',
       key: 'is_published',
+      // 后端列表是 Unscoped() 查询，软删除的公告也在里面。
+      // 已删除必须压过发布状态显示，否则管理员会把一条删掉的公告当成在线公告。
+      render: (row) =>
+        row.deleted_at
+          ? h(NTag, { bordered: false, size: 'small', type: 'error' }, { default: () => '已删除' })
+          : h(
+              NTag,
+              {
+                bordered: false,
+                size: 'small',
+                type: announcementPublishDict.tagType(row.is_published),
+              },
+              { default: () => announcementPublishDict.label(row.is_published) },
+            ),
+      title: '发布状态',
       width: 110,
-      render: (row) => h(StatusTag, { value: row.is_published ? 'approved' : 'closed' }),
     },
-    {
-      title: '置顶',
-      key: 'is_pinned',
-      width: 90,
-      render: (row) => (row.is_pinned ? '是' : '否'),
-    },
-    {
-      title: '发布时间',
-      key: 'published_at',
-      width: 170,
-      render: (row) => formatDateTime(row.published_at),
-    },
+    boolColumn('置顶', 'is_pinned', pinnedDict, { width: 90 }),
+    dateTimeColumn('发布时间', 'published_at'),
+    dateTimeColumn('过期时间', 'expires_at'),
   ]
 
   if (!canEdit.value) {
@@ -92,6 +96,7 @@ const columns = computed<DataTableColumns<AdminAnnouncementItem>>(() => {
         {
           size: 'small',
           secondary: true,
+          disabled: !!row.deleted_at,
           style: 'margin-right: 8px;',
           onClick: () => openEdit(row),
         },
@@ -103,6 +108,7 @@ const columns = computed<DataTableColumns<AdminAnnouncementItem>>(() => {
           size: 'small',
           type: 'error',
           secondary: true,
+          disabled: !!row.deleted_at,
           onClick: () => removeAnnouncement(row.id),
         },
         { default: () => '删除' },
@@ -143,19 +149,6 @@ function openEdit(row: AdminAnnouncementItem) {
   }
 }
 
-async function loadAnnouncements() {
-  loading.value = true
-  try {
-    const data = await listAnnouncements({ page: page.value, size: size.value })
-    rows.value = data.items
-    total.value = data.total
-  } catch (error) {
-    message.error(resolveErrorMessage(error))
-  } finally {
-    loading.value = false
-  }
-}
-
 async function submitAnnouncement() {
   saving.value = true
   const payload: AnnouncementPayload = { ...modal.form }
@@ -171,7 +164,7 @@ async function submitAnnouncement() {
     }
     message.success(modal.mode === 'create' ? '公告已创建' : '公告已更新')
     modal.show = false
-    await loadAnnouncements()
+    await refresh()
   } catch (error) {
     message.error(resolveErrorMessage(error))
   } finally {
@@ -183,15 +176,11 @@ async function removeAnnouncement(id: string) {
   try {
     await deleteAnnouncement(id)
     message.success('公告已删除')
-    await loadAnnouncements()
+    await refresh()
   } catch (error) {
     message.error(resolveErrorMessage(error))
   }
 }
-
-onMounted(() => {
-  void loadAnnouncements()
-})
 </script>
 
 <template>
@@ -226,20 +215,7 @@ onMounted(() => {
         :loading="loading"
         :columns="columns"
         :data="rows"
-        :pagination="{
-          page,
-          pageSize: size,
-          itemCount: total,
-          onUpdatePage: (current: number) => {
-            page = current
-            loadAnnouncements()
-          },
-          onUpdatePageSize: (currentSize: number) => {
-            size = currentSize
-            page = 1
-            loadAnnouncements()
-          },
-        }"
+        :pagination="pagination"
       />
     </NCard>
 
@@ -256,11 +232,7 @@ onMounted(() => {
         />
         <NSelect
           v-model:value="modal.form.type"
-          :options="[
-            { label: '通知', value: 'notice' },
-            { label: '维护', value: 'maintenance' },
-            { label: '功能', value: 'feature' },
-          ]"
+          :options="announcementTypeDict.options()"
         />
         <NInput
           v-model:value="modal.form.content"

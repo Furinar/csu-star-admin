@@ -9,7 +9,7 @@ import {
   NSelect,
   useMessage,
 } from 'naive-ui'
-import { computed, h, onMounted, reactive, ref } from 'vue'
+import { computed, h, reactive, ref } from 'vue'
 
 import {
   adjustUserPoints,
@@ -21,13 +21,27 @@ import {
   unbanUser,
   updateAdminUser,
 } from '@/api'
+import EnumTag from '@/components/admin/EnumTag.vue'
 import JsonPreview from '@/components/admin/JsonPreview.vue'
 import PageIntro from '@/components/admin/PageIntro.vue'
-import StatusTag from '@/components/admin/StatusTag.vue'
-import { formatDateTime, resolveErrorMessage, roleLabel, trimOrUndefined } from '@/utils/admin'
+import { useAdminTable } from '@/composables'
+import {
+  banSourceDict,
+  notificationResultDict,
+  userRoleDict,
+  userStatusDict,
+  violationScopeDict,
+} from '@/constants'
+import { formatDateTime, resolveErrorMessage, trimOrUndefined } from '@/utils/admin'
 import { sha256Hex } from '@/utils/crypto'
+import { dateTimeColumn, enumColumn, idColumn, textColumn } from '@/utils/table-columns'
 
-import type { AdminUserItem, AdminUserViolationItem } from '@/types/admin'
+import type {
+  AdminUserItem,
+  AdminUserViolationItem,
+  NotificationResult,
+  UserRole,
+} from '@/types/admin'
 import type { DataTableColumns } from 'naive-ui'
 
 defineOptions({
@@ -35,17 +49,14 @@ defineOptions({
 })
 
 const message = useMessage()
-const loading = ref(false)
 const acting = ref(false)
-const rows = ref<AdminUserItem[]>([])
-const total = ref(0)
-const filters = reactive({
-  status: '',
-  role: '',
+
+const { filters, loading, pagination, refresh, rows, search } = useAdminTable(listUsers, {
   keyword: '',
-  page: 1,
-  size: 10,
+  role: '',
+  status: '',
 })
+
 const actionModal = reactive({
   show: false,
   type: 'ban' as 'ban' | 'points' | 'notify',
@@ -53,7 +64,7 @@ const actionModal = reactive({
   reason: '',
   delta: 0,
   title: '',
-  result: 'inform' as 'inform' | 'approved' | 'rejected',
+  result: 'inform' as NotificationResult,
 })
 const violationModal = reactive({
   show: false,
@@ -70,7 +81,7 @@ const createModal = reactive({
   password: '',
   nickname: '',
   avatar_url: '',
-  role: 'user' as 'user' | 'auditor' | 'admin',
+  role: 'user' as UserRole,
 })
 const editModal = reactive({
   show: false,
@@ -81,52 +92,52 @@ const editModal = reactive({
 })
 
 const columns = computed<DataTableColumns<AdminUserItem>>(() => [
-  { title: '用户ID', key: 'id', width: 160 },
-  { title: '昵称', key: 'nickname', width: 140 },
-  { title: '邮箱', key: 'email', minWidth: 220 },
+  idColumn('用户ID', 'id'),
+  textColumn('昵称', 'nickname', { minWidth: 120 }),
   {
-    title: '学号',
+    ellipsis: { tooltip: true },
+    key: 'email',
+    // 邮箱是否已验证此前完全不可见，管理员无从判断一个账号是否可用
+    render: (row) =>
+      h('span', { class: row.email_verified ? '' : 'opacity-60' }, [
+        row.email || '—',
+        row.email && !row.email_verified ? h('span', { class: 'ml-1 text-xs' }, '（未验证）') : null,
+      ]),
+    minWidth: 200,
+    title: '邮箱',
+  },
+  {
     key: 'student_id',
-    width: 120,
     render: (row) => row.student_id || '—',
-  },
-  {
-    title: '角色',
-    key: 'role',
-    width: 100,
-    render: (row) => roleLabel(row.role),
-  },
-  {
-    title: '状态',
-    key: 'status',
-    width: 100,
-    render: (row) => h(StatusTag, { value: row.status }),
-  },
-  {
-    title: '处罚来源',
-    key: 'ban_source',
+    title: '学号',
     width: 110,
-    render: (row) => banSourceLabel(row.ban_source),
   },
+  enumColumn('角色', 'role', userRoleDict, { plain: true, width: 90 }),
   {
-    title: '违规次数',
-    key: 'violation_count',
-    width: 100,
+    key: 'status',
+    render: (row) => h(EnumTag, { dict: userStatusDict, value: row.status }),
+    title: '状态',
+    width: 90,
   },
+  // 措辞是「管理员处罚」而非「管理员」：与相邻的「角色」列区分开
+  enumColumn('处罚来源', 'ban_source', banSourceDict, {
+    emptyFallback: '无处罚',
+    plain: true,
+    width: 110,
+  }),
+  { key: 'violation_count', title: '违规次数', width: 90 },
   {
-    title: '封禁到期',
     key: 'ban_until',
-    width: 170,
-    render: (row) => (row.status === 'banned' ? formatBanUntil(row.ban_until) : '—'),
+    // 不再用 status === 'banned' 卡住：已解封但到期时间还在未来的用户必须看得见
+    render: (row) => formatBanUntil(row),
+    title: '封禁到期',
+    width: 160,
   },
-  { title: '积分', key: 'points', width: 90 },
-  { title: '免费次数', key: 'free_download_count', width: 90 },
-  {
-    title: '创建时间',
-    key: 'created_at',
-    width: 170,
-    render: (row) => formatDateTime(row.created_at),
-  },
+  textColumn('封禁理由', 'ban_reason', { minWidth: 140 }),
+  { key: 'points', title: '积分', width: 80 },
+  { key: 'free_download_count', title: '免费次数', width: 90 },
+  dateTimeColumn('最后登录', 'last_login_at'),
+  dateTimeColumn('创建时间', 'created_at'),
   {
     title: '操作',
     key: 'actions',
@@ -236,15 +247,11 @@ function closeModal() {
   actionModal.result = 'inform'
 }
 
-function banSourceLabel(source?: string | null) {
-  if (source === 'system') return '系统'
-  if (source === 'admin') return '管理员'
-  return '—'
-}
-
-function formatBanUntil(value?: string | null) {
-  if (!value) return '永久'
-  return formatDateTime(value)
+function formatBanUntil(row: AdminUserItem) {
+  if (row.status !== 'banned' && !row.ban_until) return '—'
+  // 管理员手动封禁 ban_until 恒为空，表示永久
+  if (!row.ban_until) return '永久'
+  return formatDateTime(row.ban_until)
 }
 
 async function openViolations(row: AdminUserItem) {
@@ -316,7 +323,8 @@ async function loadViolations() {
 
 const violationColumns = computed<DataTableColumns<AdminUserViolationItem>>(() => [
   { title: '时间', key: 'created_at', width: 170, render: (row) => formatDateTime(row.created_at) },
-  { title: '范围', key: 'scope', width: 140 },
+  enumColumn('范围', 'scope', violationScopeDict, { width: 130 }),
+  textColumn('触发键', 'trigger_key', { minWidth: 120 }),
   { title: '处罚级别', key: 'penalty_level', width: 90 },
   {
     title: '封禁时长',
@@ -340,24 +348,11 @@ function formatPenaltyDuration(seconds: number) {
   return `${seconds}秒`
 }
 
-async function loadUsers() {
-  loading.value = true
-  try {
-    const data = await listUsers(filters)
-    rows.value = data.items
-    total.value = data.total
-  } catch (error) {
-    message.error(resolveErrorMessage(error))
-  } finally {
-    loading.value = false
-  }
-}
-
 async function handleUnban(id: string) {
   try {
     await unbanUser(id)
     message.success('用户已解封')
-    await loadUsers()
+    await refresh()
   } catch (error) {
     message.error(resolveErrorMessage(error))
   }
@@ -385,7 +380,7 @@ async function submitAction() {
       message.success('通知已发送')
     }
     closeModal()
-    await loadUsers()
+    await refresh()
   } catch (error) {
     message.error(resolveErrorMessage(error))
   } finally {
@@ -414,8 +409,7 @@ async function submitCreateUser() {
     })
     message.success('用户已创建')
     closeCreateModal()
-    filters.page = 1
-    await loadUsers()
+    await search()
   } catch (error) {
     message.error(resolveErrorMessage(error))
   } finally {
@@ -443,17 +437,13 @@ async function submitEditUser() {
     })
     message.success('用户信息已更新')
     closeEditModal()
-    await loadUsers()
+    await refresh()
   } catch (error) {
     message.error(resolveErrorMessage(error))
   } finally {
     acting.value = false
   }
 }
-
-onMounted(() => {
-  void loadUsers()
-})
 </script>
 
 <template>
@@ -476,25 +466,18 @@ onMounted(() => {
           clearable
           placeholder="角色"
           class="w-40"
-          :options="[
-            { label: '普通用户', value: 'user' },
-            { label: '审核员', value: 'auditor' },
-            { label: '管理员', value: 'admin' },
-          ]"
+          :options="userRoleDict.options()"
         />
         <NSelect
           v-model:value="filters.status"
           clearable
           placeholder="状态"
           class="w-40"
-          :options="[
-            { label: '正常', value: 'active' },
-            { label: '封禁', value: 'banned' },
-          ]"
+          :options="userStatusDict.options()"
         />
         <NButton
           type="primary"
-          @click="loadUsers"
+          @click="search"
         >
           查询
         </NButton>
@@ -517,20 +500,8 @@ onMounted(() => {
         :loading="loading"
         :columns="columns"
         :data="rows"
-        :pagination="{
-          page: filters.page,
-          pageSize: filters.size,
-          itemCount: total,
-          onUpdatePage: (page: number) => {
-            filters.page = page
-            loadUsers()
-          },
-          onUpdatePageSize: (size: number) => {
-            filters.size = size
-            filters.page = 1
-            loadUsers()
-          },
-        }"
+        :pagination="pagination"
+        :scroll-x="2400"
       />
     </NCard>
 
@@ -565,11 +536,7 @@ onMounted(() => {
         />
         <NSelect
           v-model:value="createModal.role"
-          :options="[
-            { label: '普通用户', value: 'user' },
-            { label: '审核员', value: 'auditor' },
-            { label: '管理员', value: 'admin' },
-          ]"
+          :options="userRoleDict.options()"
         />
         <div class="flex justify-end gap-3">
           <NButton @click="closeCreateModal">取消</NButton>
@@ -652,11 +619,7 @@ onMounted(() => {
         <NSelect
           v-if="actionModal.type === 'notify'"
           v-model:value="actionModal.result"
-          :options="[
-            { label: '通知', value: 'inform' },
-            { label: '通过', value: 'approved' },
-            { label: '拒绝', value: 'rejected' },
-          ]"
+          :options="notificationResultDict.options()"
         />
         <NInput
           v-model:value="actionModal.reason"

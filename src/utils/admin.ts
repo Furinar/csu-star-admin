@@ -1,4 +1,4 @@
-import { banSourceDict, courseTypeDict, userRoleDict, yesNoDict } from '@/constants'
+import { courseTypeDict, userRoleDict, yesNoDict } from '@/constants'
 
 export function formatDateTime(value?: null | string) {
   if (!value) return '—'
@@ -28,14 +28,6 @@ export function courseTypeLabel(value?: null | string) {
 
 export function boolLabel(value?: boolean | null) {
   return yesNoDict.label(value)
-}
-
-/**
- * 处罚来源。空字符串是后端表示「从未被处罚」的正常取值，
- * 必须与「取到了一个我们不认识的来源」区分开，否则管理员无法判断这行到底有没有处罚记录。
- */
-export function banSourceLabel(value?: null | string) {
-  return banSourceDict.label(value, '无处罚')
 }
 
 /**

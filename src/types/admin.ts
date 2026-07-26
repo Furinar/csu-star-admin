@@ -269,6 +269,11 @@ export interface AdminAnnouncementItem {
   is_published: boolean
   published_at?: string | null
   expires_at?: string | null
+  /**
+   * 后端列表用 Unscoped() 查询，软删除的公告也会返回，只能靠这个字段区分。
+   * 不展示它，管理员就会看到一条已删除的公告而毫无察觉。
+   */
+  deleted_at?: string | null
   created_at: string
   updated_at: string
 }

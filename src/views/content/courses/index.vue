@@ -9,7 +9,7 @@ import {
   NSelect,
   useMessage,
 } from 'naive-ui'
-import { computed, h, onMounted, reactive, ref } from 'vue'
+import { computed, h, reactive, ref } from 'vue'
 
 import {
   addCourseRelation,
@@ -21,10 +21,13 @@ import {
   removeCourseRelation,
   updateCourse,
 } from '@/api'
+import EnumTag from '@/components/admin/EnumTag.vue'
 import PageIntro from '@/components/admin/PageIntro.vue'
-import StatusTag from '@/components/admin/StatusTag.vue'
-import { courseTypeLabel, formatDateTime, resolveErrorMessage } from '@/utils/admin'
+import { useAdminTable } from '@/composables'
+import { courseTypeDict, entityStatusDict } from '@/constants'
 import { useUserStore } from '@/stores'
+import { formatDateTime, resolveErrorMessage } from '@/utils/admin'
+import { dateTimeColumn, enumColumn, idColumn, textColumn } from '@/utils/table-columns'
 
 import type {
   AdminCourseItem,
@@ -41,16 +44,12 @@ defineOptions({
 const message = useMessage()
 const userStore = useUserStore()
 const canEdit = computed(() => userStore.user.role === 'admin')
-const loading = ref(false)
 const saving = ref(false)
-const rows = ref<AdminCourseItem[]>([])
-const total = ref(0)
-const filters = reactive({
-  status: '',
+
+const { filters, loading, pagination, refresh, rows, search } = useAdminTable(listCourses, {
   course_type: '',
   keyword: '',
-  page: 1,
-  size: 10,
+  status: '',
 })
 const modal = reactive<{
   show: boolean
@@ -94,29 +93,20 @@ const filteredRelationCandidates = computed(() =>
 
 const columns = computed<DataTableColumns<AdminCourseItem>>(() => {
   const base: DataTableColumns<AdminCourseItem> = [
-    { title: '课程ID', key: 'id', width: 160 },
-    { title: '课程名称', key: 'name', minWidth: 220 },
+    idColumn('课程ID', 'id'),
+    textColumn('课程名称', 'name', { minWidth: 200 }),
+    enumColumn('课程类型', 'course_type', courseTypeDict, { plain: true, width: 100 }),
+    { key: 'credits', title: '学分', width: 80 },
+    { key: 'resource_count', title: '资源数', width: 80 },
+    { key: 'eval_count', title: '评价数', width: 80 },
+    { key: 'favorite_count', title: '收藏数', width: 80 },
     {
-      title: '课程类型',
-      key: 'course_type',
-      width: 120,
-      render: (row) => courseTypeLabel(row.course_type),
-    },
-    { title: '学分', key: 'credits', width: 90 },
-    { title: '资源数', key: 'resource_count', width: 90 },
-    { title: '评价数', key: 'eval_count', width: 90 },
-    {
-      title: '状态',
       key: 'status',
-      width: 100,
-      render: (row) => h(StatusTag, { value: row.status }),
+      render: (row) => h(EnumTag, { dict: entityStatusDict, value: row.status }),
+      title: '状态',
+      width: 90,
     },
-    {
-      title: '更新时间',
-      key: 'updated_at',
-      width: 170,
-      render: (row) => formatDateTime(row.updated_at),
-    },
+    dateTimeColumn('更新时间', 'updated_at'),
   ]
   if (!canEdit.value) return base
   base.push({
@@ -162,9 +152,9 @@ const columns = computed<DataTableColumns<AdminCourseItem>>(() => {
 })
 
 const relationColumns = computed<DataTableColumns<AdminCourseRelationItem>>(() => [
-  { title: '教师 ID', key: 'teacher_id', width: 160 },
-  { title: '教师姓名', key: 'teacher_name', minWidth: 160 },
-  { title: '职称', key: 'title', width: 160 },
+  idColumn('教师 ID', 'teacher_id'),
+  textColumn('教师姓名', 'teacher_name', { minWidth: 140 }),
+  textColumn('职称', 'title', { minWidth: 120 }),
   {
     title: '关联时间',
     key: 'updated_at',
@@ -191,10 +181,10 @@ const relationColumns = computed<DataTableColumns<AdminCourseRelationItem>>(() =
 ])
 
 const candidateColumns = computed<DataTableColumns<AdminTeacherItem>>(() => [
-  { title: '教师 ID', key: 'id', width: 160 },
-  { title: '姓名', key: 'name', minWidth: 160 },
-  { title: '职称', key: 'title', width: 140 },
-  { title: '学院', key: 'department_name', minWidth: 180 },
+  idColumn('教师 ID', 'id'),
+  textColumn('姓名', 'name', { minWidth: 140 }),
+  textColumn('职称', 'title', { minWidth: 120 }),
+  textColumn('学院', 'department_name', { minWidth: 160 }),
   {
     title: '操作',
     key: 'actions',
@@ -253,19 +243,6 @@ function resetRelationModal() {
   relationSubmittingId.value = null
 }
 
-async function loadCourses() {
-  loading.value = true
-  try {
-    const data = await listCourses(filters)
-    rows.value = data.items
-    total.value = data.total
-  } catch (error) {
-    message.error(resolveErrorMessage(error))
-  } finally {
-    loading.value = false
-  }
-}
-
 async function submitCourse() {
   saving.value = true
   const payload: CoursePayload = {
@@ -287,7 +264,7 @@ async function submitCourse() {
     }
     message.success(modal.mode === 'create' ? '课程已创建' : '课程已更新')
     modal.show = false
-    await loadCourses()
+    await refresh()
   } catch (error) {
     message.error(resolveErrorMessage(error))
   } finally {
@@ -299,7 +276,7 @@ async function removeCourse(id: string) {
   try {
     await deleteCourse(id)
     message.success('课程已删除')
-    await loadCourses()
+    await refresh()
   } catch (error) {
     message.error(resolveErrorMessage(error))
   }
@@ -393,10 +370,6 @@ async function unlinkTeacher(row: AdminCourseRelationItem) {
     relationSubmittingId.value = null
   }
 }
-
-onMounted(() => {
-  void loadCourses()
-})
 </script>
 
 <template>
@@ -419,24 +392,18 @@ onMounted(() => {
           clearable
           placeholder="状态"
           class="w-40"
-          :options="[
-            { label: '正常', value: 'active' },
-            { label: '已删除', value: 'deleted' },
-          ]"
+          :options="entityStatusDict.options()"
         />
         <NSelect
           v-model:value="filters.course_type"
           clearable
           placeholder="课程类型"
           class="w-40"
-          :options="[
-            { label: '公选课', value: 'public' },
-            { label: '非公选课', value: 'non_public' },
-          ]"
+          :options="courseTypeDict.options()"
         />
         <NButton
           type="primary"
-          @click="loadCourses"
+          @click="search"
         >
           查询
         </NButton>
@@ -462,20 +429,8 @@ onMounted(() => {
         :loading="loading"
         :columns="columns"
         :data="rows"
-        :pagination="{
-          page: filters.page,
-          pageSize: filters.size,
-          itemCount: total,
-          onUpdatePage: (page: number) => {
-            filters.page = page
-            loadCourses()
-          },
-          onUpdatePageSize: (size: number) => {
-            filters.size = size
-            filters.page = 1
-            loadCourses()
-          },
-        }"
+        :pagination="pagination"
+        :scroll-x="1480"
       />
     </NCard>
 
@@ -492,10 +447,7 @@ onMounted(() => {
         />
         <NSelect
           v-model:value="modal.form.course_type"
-          :options="[
-            { label: '公选课', value: 'public' },
-            { label: '非公选课', value: 'non_public' },
-          ]"
+          :options="courseTypeDict.options()"
         />
         <NInputNumber
           v-model:value="modal.form.credits"
