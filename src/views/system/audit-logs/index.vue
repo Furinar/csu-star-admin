@@ -1,11 +1,15 @@
 <script setup lang="tsx">
-import { NButton, NCard, NDataTable, NDrawer, NDrawerContent, NInput, NSelect, useMessage } from 'naive-ui'
-import { computed, h, onMounted, reactive, ref } from 'vue'
+import { NButton, NCard, NDataTable, NDrawer, NDrawerContent, NInput, NSelect } from 'naive-ui'
+import { computed, h, reactive } from 'vue'
 
 import { listAuditLogs } from '@/api'
+import CopyableId from '@/components/admin/CopyableId.vue'
 import JsonPreview from '@/components/admin/JsonPreview.vue'
 import PageIntro from '@/components/admin/PageIntro.vue'
-import { formatDateTime, resolveErrorMessage, roleLabel } from '@/utils/admin'
+import { useAdminTable } from '@/composables'
+import { auditActionDict, auditActionLabel, auditTargetTypeDict } from '@/constants'
+import { formatDateTime } from '@/utils/admin'
+import { dateTimeColumn, enumColumn, idColumn, userColumn } from '@/utils/table-columns'
 
 import type { AdminAuditLogItem } from '@/types/admin'
 import type { DataTableColumns } from 'naive-ui'
@@ -14,71 +18,56 @@ defineOptions({
   name: 'SystemAuditLogs',
 })
 
-const message = useMessage()
-const loading = ref(false)
-const rows = ref<AdminAuditLogItem[]>([])
-const total = ref(0)
-const filters = reactive({
+const { filters, loading, pagination, rows, search } = useAdminTable(listAuditLogs, {
   action: '',
   operator_id: '',
   target_type: '',
-  page: 1,
-  size: 10,
 })
+
 const detail = reactive({
-  show: false,
   row: null as AdminAuditLogItem | null,
+  show: false,
 })
 
 const columns = computed<DataTableColumns<AdminAuditLogItem>>(() => [
-  { title: '日志ID', key: 'id', width: 160 },
-  { title: '动作', key: 'action', width: 150 },
-  { title: '对象类型', key: 'target_type', width: 140 },
-  { title: '对象ID', key: 'target_id', width: 160 },
+  idColumn('日志ID', 'id'),
   {
-    title: '操作人',
-    key: 'operator',
-    minWidth: 180,
+    key: 'action',
+    // action 单独一列不足以表意：后端把 approve 复用在了十余种操作上，
+    // 必须结合 target_type 才能说清「这条日志到底干了什么」。
+    render: (row) => auditActionLabel(row.action, row.target_type),
+    title: '动作',
+    width: 130,
+  },
+  enumColumn('对象类型', 'target_type', auditTargetTypeDict, { width: 130 }),
+  {
+    key: 'target_name',
+    minWidth: 160,
     render: (row) =>
-      row.operator?.nickname
-        ? `${row.operator.nickname} · ${roleLabel(row.operator.role || null)}`
-        : row.operator_id,
+      row.target_name ? row.target_name : h(CopyableId, { empty: '—', value: row.target_id }),
+    title: '操作对象',
   },
+  userColumn('操作人', (row) => ({ brief: row.operator, fallbackId: row.operator_id })),
+  dateTimeColumn('时间', 'created_at'),
   {
-    title: '时间',
-    key: 'created_at',
-    width: 170,
-    render: (row) => formatDateTime(row.created_at),
-  },
-  {
-    title: '详情',
     key: 'detail',
-    width: 100,
     render: (row) =>
       h(
         NButton,
-        { size: 'small', secondary: true, onClick: () => (detail.show = true, detail.row = row) },
+        {
+          onClick: () => {
+            detail.row = row
+            detail.show = true
+          },
+          secondary: true,
+          size: 'small',
+        },
         { default: () => '查看' },
       ),
+    title: '详情',
+    width: 90,
   },
 ])
-
-async function loadAuditLogs() {
-  loading.value = true
-  try {
-    const data = await listAuditLogs(filters)
-    rows.value = data.items
-    total.value = data.total
-  } catch (error) {
-    message.error(resolveErrorMessage(error))
-  } finally {
-    loading.value = false
-  }
-}
-
-onMounted(() => {
-  void loadAuditLogs()
-})
 </script>
 
 <template>
@@ -90,17 +79,19 @@ onMounted(() => {
 
     <NCard class="rounded-xl">
       <div class="flex flex-wrap items-center gap-3">
-        <NInput
+        <NSelect
           v-model:value="filters.action"
           clearable
           placeholder="动作"
-          class="w-40"
+          class="w-44"
+          :options="auditActionDict.options()"
         />
-        <NInput
+        <NSelect
           v-model:value="filters.target_type"
           clearable
           placeholder="对象类型"
-          class="w-40"
+          class="w-44"
+          :options="auditTargetTypeDict.options()"
         />
         <NInput
           v-model:value="filters.operator_id"
@@ -110,7 +101,7 @@ onMounted(() => {
         />
         <NButton
           type="primary"
-          @click="loadAuditLogs"
+          @click="search"
         >
           查询
         </NButton>
@@ -126,20 +117,7 @@ onMounted(() => {
         :loading="loading"
         :columns="columns"
         :data="rows"
-        :pagination="{
-          page: filters.page,
-          pageSize: filters.size,
-          itemCount: total,
-          onUpdatePage: (page: number) => {
-            filters.page = page
-            loadAuditLogs()
-          },
-          onUpdatePageSize: (size: number) => {
-            filters.size = size
-            filters.page = 1
-            loadAuditLogs()
-          },
-        }"
+        :pagination="pagination"
       />
     </NCard>
 
@@ -153,8 +131,9 @@ onMounted(() => {
           class="space-y-4"
         >
           <div class="grid grid-cols-2 gap-3 text-sm">
-            <div>动作：{{ detail.row.action }}</div>
-            <div>对象类型：{{ detail.row.target_type }}</div>
+            <div>动作：{{ auditActionLabel(detail.row.action, detail.row.target_type) }}</div>
+            <div>对象类型：{{ auditTargetTypeDict.label(detail.row.target_type) }}</div>
+            <div>操作对象：{{ detail.row.target_name || '—' }}</div>
             <div>对象 ID：{{ detail.row.target_id }}</div>
             <div>时间：{{ formatDateTime(detail.row.created_at) }}</div>
           </div>

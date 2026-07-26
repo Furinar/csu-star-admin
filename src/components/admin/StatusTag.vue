@@ -1,68 +1,21 @@
 <script setup lang="ts">
-import { NTag } from 'naive-ui'
-import { computed } from 'vue'
+import { legacyStatusDict } from '@/constants/legacy-status'
 
-const props = defineProps<{
-  value?: string | null
-}>()
+import EnumTag from './EnumTag.vue'
 
-const type = computed(() => {
-  switch (props.value) {
-    case 'approved':
-    case 'accepted':
-    case 'resolved':
-    case 'active':
-      return 'success'
-    case 'pending':
-    case 'processing':
-      return 'warning'
-    case 'rejected':
-    case 'dismissed':
-    case 'closed':
-    case 'banned':
-    case 'deleted':
-      return 'error'
-    default:
-      return 'default'
-  }
-})
-
-const label = computed(() => {
-  switch (props.value) {
-    case 'accepted':
-      return '已采纳'
-    case 'approved':
-      return '已通过'
-    case 'resolved':
-      return '已解决'
-    case 'processing':
-      return '处理中'
-    case 'dismissed':
-      return '已驳回'
-    case 'rejected':
-      return '已拒绝'
-    case 'closed':
-      return '已关闭'
-    case 'active':
-      return '正常'
-    case 'banned':
-      return '封禁'
-    case 'deleted':
-      return '已删除'
-    case 'pending':
-      return '待处理'
-    default:
-      return props.value || '—'
-  }
-})
+/**
+ * @deprecated 请改用 `<EnumTag :dict="xxxDict" />`。
+ *
+ * 本组件把六个互不相干的后端枚举（举报/纠错/反馈/用户/资源/课程教师/补录状态）
+ * 压进了同一份映射表，导致 `approved` 无法根据上下文区分含义。
+ * 保留它只是为了让迁移可以一页一页做，Phase D 结束后连同 legacy-status.ts 一并删除。
+ */
+defineProps<{ value?: null | string }>()
 </script>
 
 <template>
-  <NTag
-    size="small"
-    :type="type"
-    :bordered="false"
-  >
-    {{ label }}
-  </NTag>
+  <EnumTag
+    :dict="legacyStatusDict"
+    :value="value"
+  />
 </template>

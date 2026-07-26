@@ -1,11 +1,14 @@
 <script setup lang="tsx">
 import { NButton, NCard, NDataTable, NInput, NModal, NSelect, NSpace, NTag, NText, useMessage } from 'naive-ui'
-import { computed, h, onMounted, reactive, ref } from 'vue'
+import { computed, h, reactive, ref } from 'vue'
 
 import { handleReport, listReports } from '@/api'
+import EnumTag from '@/components/admin/EnumTag.vue'
 import PageIntro from '@/components/admin/PageIntro.vue'
-import StatusTag from '@/components/admin/StatusTag.vue'
+import { useAdminTable } from '@/composables'
+import { reportStatusDict, reportTargetStatusDictOf, reportTargetTypeDict } from '@/constants'
 import { formatDateTime, resolveErrorMessage } from '@/utils/admin'
+import { dateTimeColumn, enumColumn, idColumn, textColumn, userColumn } from '@/utils/table-columns'
 
 import type { AdminReportItem, ReportHandlePayload } from '@/types/admin'
 import type { DataTableColumns } from 'naive-ui'
@@ -15,14 +18,10 @@ defineOptions({
 })
 
 const message = useMessage()
-const loading = ref(false)
 const saving = ref(false)
-const rows = ref<AdminReportItem[]>([])
-const total = ref(0)
-const filters = reactive({
+
+const { filters, loading, pagination, refresh, rows, search } = useAdminTable(listReports, {
   status: '',
-  page: 1,
-  size: 10,
 })
 
 const actionModal = reactive<{
@@ -45,35 +44,29 @@ function renderPreviewText(row: AdminReportItem) {
 }
 
 const columns = computed<DataTableColumns<AdminReportItem>>(() => [
-  { title: '举报ID', key: 'id', width: 160 },
+  idColumn('举报ID', 'id'),
+  userColumn('提交用户', (row) => ({ brief: row.user, fallbackId: row.user_id })),
+  enumColumn('目标类型', 'target_type', reportTargetTypeDict, { width: 130 }),
+  idColumn('目标ID', 'target_id'),
   {
-    title: '提交用户',
-    key: 'user',
-    minWidth: 140,
-    render: (row) => row.user?.nickname || row.user_id,
-  },
-  { title: '目标类型', key: 'target_type', width: 130 },
-  { title: '目标ID', key: 'target_id', width: 160 },
-  {
-    title: '被举报内容',
-    key: 'target_preview',
-    minWidth: 260,
     ellipsis: { tooltip: true },
+    key: 'target_preview',
+    minWidth: 240,
     render: (row) => renderPreviewText(row),
+    title: '被举报内容',
   },
-  { title: '原因', key: 'reason', minWidth: 180, ellipsis: { tooltip: true } },
+  // reason 是自由文本，后端不做枚举校验，只能原样展示
+  textColumn('原因', 'reason', { minWidth: 160 }),
   {
-    title: '状态',
     key: 'status',
-    width: 110,
-    render: (row) => h(StatusTag, { value: row.status }),
+    render: (row) => h(EnumTag, { dict: reportStatusDict, value: row.status }),
+    title: '状态',
+    width: 100,
   },
-  {
-    title: '提交时间',
-    key: 'created_at',
-    width: 170,
-    render: (row) => formatDateTime(row.created_at),
-  },
+  userColumn('处理人', (row) => ({ brief: row.processor, fallbackId: row.processor_id }), {
+    width: 150,
+  }),
+  dateTimeColumn('提交时间', 'created_at'),
   {
     title: '操作',
     key: 'actions',
@@ -126,19 +119,6 @@ function closeAction() {
   actionModal.remark = ''
 }
 
-async function loadReports() {
-  loading.value = true
-  try {
-    const data = await listReports(filters)
-    rows.value = data.items
-    total.value = data.total
-  } catch (error) {
-    message.error(resolveErrorMessage(error))
-  } finally {
-    loading.value = false
-  }
-}
-
 async function submitAction() {
   if (!actionModal.row) return
   saving.value = true
@@ -149,17 +129,13 @@ async function submitAction() {
     })
     message.success('处理成功')
     closeAction()
-    await loadReports()
+    await refresh()
   } catch (error) {
     message.error(resolveErrorMessage(error))
   } finally {
     saving.value = false
   }
 }
-
-onMounted(() => {
-  void loadReports()
-})
 </script>
 
 <template>
@@ -176,15 +152,11 @@ onMounted(() => {
           placeholder="状态筛选"
           clearable
           class="w-44"
-          :options="[
-            { label: '待处理', value: 'pending' },
-            { label: '已解决', value: 'resolved' },
-            { label: '已驳回', value: 'dismissed' },
-          ]"
+          :options="reportStatusDict.options()"
         />
         <NButton
           type="primary"
-          @click="loadReports"
+          @click="search"
         >
           查询
         </NButton>
@@ -200,20 +172,8 @@ onMounted(() => {
         :loading="loading"
         :columns="columns"
         :data="rows"
-        :pagination="{
-          page: filters.page,
-          pageSize: filters.size,
-          itemCount: total,
-          onUpdatePage: (page: number) => {
-            filters.page = page
-            loadReports()
-          },
-          onUpdatePageSize: (size: number) => {
-            filters.size = size
-            filters.page = 1
-            loadReports()
-          },
-        }"
+        :pagination="pagination"
+        :scroll-x="1560"
       />
     </NCard>
 
@@ -247,7 +207,16 @@ onMounted(() => {
             v-if="actionModal.row?.target_preview?.status || actionModal.row?.target_preview?.created_at"
             class="mt-2 text-xs text-neutral-500"
           >
-            {{ [actionModal.row?.target_preview?.status, actionModal.row?.target_preview?.created_at ? formatDateTime(actionModal.row.target_preview.created_at) : ''].filter(Boolean).join(' · ') }}
+            {{
+              [
+                actionModal.row?.target_preview?.status
+                  ? reportTargetStatusDictOf(actionModal.row.target_type).label(actionModal.row.target_preview.status)
+                  : '',
+                actionModal.row?.target_preview?.created_at ? formatDateTime(actionModal.row.target_preview.created_at) : '',
+              ]
+                .filter(Boolean)
+                .join(' · ')
+            }}
           </div>
         </div>
         <NInput

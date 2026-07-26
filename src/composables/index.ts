@@ -1,3 +1,4 @@
+export * from './useAdminTable'
 export * from './useComponentModifier'
 export * from './useComponentThemeOverrides'
 export * from './useDiscreteApi'

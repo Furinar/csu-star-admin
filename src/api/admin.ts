@@ -52,6 +52,9 @@ function unwrapPageData<T>(payload: ResponseBody<PaginationData<T[]>>) {
   return {
     items: data.items || data.list || [],
     total: data.total || 0,
+    // 后端会归一化 page/size，回显值才是真正生效的分页参数
+    page: data.page,
+    size: data.size,
   }
 }
 
