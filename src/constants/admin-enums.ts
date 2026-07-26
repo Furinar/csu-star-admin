@@ -220,6 +220,8 @@ export const auditTargetTypeDict = defineDict('audit_target_type', {
   resource: { label: '资源' },
   teacher: { label: '教师' },
   user: { label: '用户' },
+  wiki_category: { label: 'Wiki 分类' },
+  wiki_document: { label: 'Wiki 文档' },
 })
 
 /**
@@ -250,9 +252,13 @@ const AUDIT_ACTION_BY_TARGET: Partial<Record<string, Record<string, string>>> = 
     notification: '发送通知',
     teacher: '新建教师',
     user: '创建用户',
+    wiki_category: '新建 Wiki 分类',
+    wiki_document: '新建 Wiki 文档',
   },
   delete: {
     course_teacher_relation: '取消关联',
+    wiki_category: '删除 Wiki 分类',
+    wiki_document: '删除 Wiki 文档',
   },
   update: {
     announcement: '编辑公告',
@@ -261,6 +267,8 @@ const AUDIT_ACTION_BY_TARGET: Partial<Record<string, Record<string, string>>> = 
     feedback: '回复反馈',
     teacher: '编辑教师',
     user: '编辑用户',
+    wiki_category: '更新 Wiki 分类',
+    wiki_document: '更新 Wiki 文档',
   },
 }
 

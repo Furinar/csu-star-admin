@@ -610,12 +610,13 @@ export function deleteWikiDoc(id: string) {
 export function uploadWikiImage(file: File) {
   const formData = new FormData()
   formData.append('file', file)
+  // 不要手写 Content-Type: multipart/form-data——缺少 boundary 时 Gin 解析不到 file。
+  // 交给浏览器/axios 根据 FormData 自动带 boundary。
   return unwrapResponse(
     request<WikiImageUploadResult>({
       url: '/admin/wiki/images',
       method: 'post',
       data: formData,
-      headers: { 'Content-Type': 'multipart/form-data' },
     }),
   )
 }

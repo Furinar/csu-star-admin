@@ -125,5 +125,9 @@ describe('修复过的具体缺陷', () => {
     // 未命中复合表时回落到通用标签
     expect(auditActionLabel('ban', 'user')).toBe('封禁')
     expect(auditActionLabel('approve', null)).toBe('通过/处理')
+    // Wiki 审计目标（后端 create/update/delete + wiki_*）
+    expect(auditActionLabel('create', 'wiki_document')).toBe('新建 Wiki 文档')
+    expect(auditActionLabel('update', 'wiki_category')).toBe('更新 Wiki 分类')
+    expect(auditActionLabel('delete', 'wiki_document')).toBe('删除 Wiki 文档')
   })
 })

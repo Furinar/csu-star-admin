@@ -1,3 +1,5 @@
+import axios from 'axios'
+
 import { courseTypeDict, userRoleDict, yesNoDict } from '@/constants'
 
 export function formatDateTime(value?: null | string) {
@@ -39,7 +41,26 @@ export function resolveAvatarUrl(value?: null | string) {
   return value
 }
 
+/**
+ * 从 Axios / Error 里抽出可读错误文案。
+ * 邮件测试接口会在 data.detail 里塞 SMTP 原文；只读 Error.message 会得到
+ * 「Request failed with status code 502」，管理端完全看不出原因。
+ */
 export function resolveErrorMessage(error: unknown) {
+  if (axios.isAxiosError(error)) {
+    const body = error.response?.data as
+      | { data?: { detail?: string } | string | null; message?: string; msg?: string }
+      | undefined
+    const msg = body?.msg || body?.message || error.message
+    const detailRaw = body?.data
+    const detail =
+      detailRaw && typeof detailRaw === 'object' && 'detail' in detailRaw
+        ? String((detailRaw as { detail?: string }).detail || '').trim()
+        : ''
+    if (detail && msg) return `${msg}：${detail}`
+    if (detail) return detail
+    if (msg) return msg
+  }
   if (error instanceof Error && error.message) {
     return error.message
   }
