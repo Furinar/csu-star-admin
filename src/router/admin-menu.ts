@@ -55,6 +55,7 @@ export function buildMenuByRole(role: CurrentUser['role']): MenuMixedOptions[] {
     },
   ]
 
+
   if (role === 'admin') {
     contentChildren.unshift(
       {
@@ -148,6 +149,14 @@ export function buildMenuByRole(role: CurrentUser['role']): MenuMixedOptions[] {
           icon: 'ph:users-three',
           component: 'system/users/index',
           meta: { title: '用户管理', showTab: true, componentName: 'SystemUsers' },
+        },
+        {
+          path: 'mail-providers',
+          name: 'systemMailProviders',
+          label: '邮件通道',
+          icon: 'ph:envelope-simple',
+          component: 'system/mail-providers/index',
+          meta: { title: '邮件通道', showTab: true, componentName: 'SystemMailProviders' },
         },
         {
           path: 'audit-logs',

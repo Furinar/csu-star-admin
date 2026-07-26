@@ -139,6 +139,8 @@ export interface AdminUserUpdatePayload {
 export interface AdminUserItem {
   id: string
   email?: string | null
+  /** 学号。目前只由后端从存量校园邮箱回填，管理端只读展示。 */
+  student_id?: string | null
   nickname: string
   avatar_url: string
   role: 'user' | 'auditor' | 'admin'
@@ -338,4 +340,48 @@ export interface TeacherPayload {
   bio?: string | null
   tutor_type?: string | null
   homepage_url?: string | null
+}
+
+/** 出站邮件通道类型。云厂商通道恒排在自填 SMTP 之前，tier 只在同类型内部排序。 */
+export type MailProviderKind = 'aliyun_dm' | 'tencent_ses' | 'custom_smtp'
+
+export interface MailProviderItem {
+  id: string
+  name: string
+  kind: MailProviderKind
+  host: string
+  port: number
+  tls_mode: 'implicit' | 'starttls'
+  username: string
+  /** 脱敏后的密码占位，接口永不回传明文。 */
+  password_mask: string
+  from_email_addr: string
+  from_name: string
+  tier: number
+  enabled: boolean
+  is_cloud: boolean
+  last_ok_at?: string | null
+  last_err_at?: string | null
+  last_err?: string
+}
+
+export interface MailProviderPayload {
+  name: string
+  kind: MailProviderKind
+  host: string
+  port: number
+  tls_mode: 'implicit' | 'starttls'
+  username: string
+  /** 编辑时留空表示不修改密码。 */
+  password?: string
+  from_email_addr: string
+  from_name?: string
+  tier: number
+  enabled: boolean
+}
+
+export interface MailProviderListResult {
+  items: MailProviderItem[]
+  errors?: string[]
+  warnings?: string[]
 }

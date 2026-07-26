@@ -85,6 +85,12 @@ const columns = computed<DataTableColumns<AdminUserItem>>(() => [
   { title: '昵称', key: 'nickname', width: 140 },
   { title: '邮箱', key: 'email', minWidth: 220 },
   {
+    title: '学号',
+    key: 'student_id',
+    width: 120,
+    render: (row) => row.student_id || '—',
+  },
+  {
     title: '角色',
     key: 'role',
     width: 100,
@@ -389,7 +395,7 @@ async function submitAction() {
 
 async function submitCreateUser() {
   if (!createModal.email.trim()) {
-    message.error('请输入校园邮箱')
+    message.error('请输入邮箱地址')
     return
   }
   if (!createModal.password.trim()) {
@@ -537,11 +543,11 @@ onMounted(() => {
     >
       <div class="space-y-4">
         <div class="rounded-lg bg-neutral-100 p-3 text-sm dark:bg-neutral-850">
-          仅支持 `@csu.edu.cn` 校园邮箱，创建后邮箱默认视为已验证。
+          创建后邮箱默认视为已验证。可用邮箱域名由服务端的账号邮箱策略决定。
         </div>
         <NInput
           v-model:value="createModal.email"
-          placeholder="请输入校园邮箱，例如 123456@csu.edu.cn"
+          placeholder="请输入邮箱，例如 user@qq.com"
         />
         <NInput
           v-model:value="createModal.password"
@@ -591,7 +597,7 @@ onMounted(() => {
         </div>
         <NInput
           v-model:value="editModal.email"
-          placeholder="请输入校园邮箱，例如 123456@csu.edu.cn"
+          placeholder="请输入邮箱，例如 user@qq.com"
         />
         <NInput
           v-model:value="editModal.nickname"

@@ -16,6 +16,9 @@ import type {
   AdminUserItem,
   AdminUserUpdatePayload,
   AdminUserViolationItem,
+  MailProviderListResult,
+  MailProviderItem,
+  MailProviderPayload,
   AnnouncementPayload,
   CorrectionHandlePayload,
   CoursePayload,
@@ -448,4 +451,52 @@ export function listAuditLogs(params: {
     method: 'get',
     params: getPageParams(params),
   }).then(unwrapPageData)
+}
+
+export function listMailProviders() {
+  return unwrapResponse(
+    request<MailProviderListResult>({
+      url: '/admin/mail-providers',
+      method: 'get',
+    }),
+  )
+}
+
+export function createMailProvider(payload: MailProviderPayload) {
+  return unwrapResponse(
+    request<MailProviderItem>({
+      url: '/admin/mail-providers',
+      method: 'post',
+      data: payload,
+    }),
+  )
+}
+
+export function updateMailProvider(id: string, payload: MailProviderPayload) {
+  return unwrapResponse(
+    request({
+      url: `/admin/mail-providers/${id}`,
+      method: 'put',
+      data: payload,
+    }),
+  )
+}
+
+export function deleteMailProvider(id: string) {
+  return unwrapResponse(
+    request({
+      url: `/admin/mail-providers/${id}`,
+      method: 'delete',
+    }),
+  )
+}
+
+export function testMailProvider(id: string, to: string) {
+  return unwrapResponse(
+    request({
+      url: `/admin/mail-providers/${id}/test`,
+      method: 'post',
+      data: { to },
+    }),
+  )
 }
