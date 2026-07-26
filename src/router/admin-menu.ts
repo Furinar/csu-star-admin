@@ -112,6 +112,19 @@ export function buildMenuByRole(role: CurrentUser['role']): MenuMixedOptions[] {
     )
   }
 
+  contentChildren.push({
+    path: 'wiki',
+    name: 'contentWiki',
+    label: role === 'admin' ? 'Wiki 文档' : 'Wiki 查看',
+    icon: 'ph:book-bookmark',
+    component: 'content/wiki/index',
+    meta: {
+      title: role === 'admin' ? 'Wiki 文档' : 'Wiki 查看',
+      showTab: true,
+      componentName: 'ContentWiki',
+    },
+  })
+
   const content: MenuMixedOptions = {
     path: 'content',
     name: 'content',

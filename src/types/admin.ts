@@ -385,3 +385,69 @@ export interface MailProviderListResult {
   errors?: string[]
   warnings?: string[]
 }
+
+export type WikiSection = 'compass' | 'major'
+
+export interface AdminWikiCategoryItem {
+  id: string
+  section: WikiSection
+  name: string
+  sort_order: number
+  doc_count: number
+  created_at: string
+  updated_at: string
+}
+
+export interface AdminWikiDocMeta {
+  id: string
+  section: WikiSection
+  category_id?: string | null
+  slug: string
+  title: string
+  sort_order: number
+  is_published: boolean
+  updated_at: string
+}
+
+export interface AdminWikiDocDetail {
+  id: string
+  section: WikiSection
+  category_id?: string | null
+  slug: string
+  title: string
+  content: string
+  sort_order: number
+  is_published: boolean
+  published_at?: string | null
+  created_at: string
+  updated_at: string
+}
+
+export interface WikiCategoryPayload {
+  section?: WikiSection
+  name?: string
+  sort_order?: number
+}
+
+export interface WikiDocCreatePayload {
+  section: WikiSection
+  category_id?: string
+  slug?: string
+  title: string
+  content?: string
+  sort_order?: number
+}
+
+export interface WikiDocUpdatePayload {
+  // category_id 传空字符串表示移到板块直属
+  category_id?: string
+  slug?: string
+  title?: string
+  content?: string
+  sort_order?: number
+}
+
+export interface WikiImageUploadResult {
+  url: string
+  file_key: string
+}

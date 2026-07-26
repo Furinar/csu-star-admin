@@ -16,6 +16,14 @@ import type {
   AdminUserItem,
   AdminUserUpdatePayload,
   AdminUserViolationItem,
+  AdminWikiCategoryItem,
+  AdminWikiDocDetail,
+  AdminWikiDocMeta,
+  WikiCategoryPayload,
+  WikiDocCreatePayload,
+  WikiDocUpdatePayload,
+  WikiImageUploadResult,
+  WikiSection,
   MailProviderListResult,
   MailProviderItem,
   MailProviderPayload,
@@ -497,6 +505,110 @@ export function testMailProvider(id: string, to: string) {
       url: `/admin/mail-providers/${id}/test`,
       method: 'post',
       data: { to },
+    }),
+  )
+}
+
+// ---------- Wiki 文档管理 ----------
+// 说明：本段由 Claude 依据 views/content/wiki 的调用点、types/admin.ts 的类型
+// 与后端 router/admin.go 的路由重建，原始实现在一次误操作中丢失，请 review。
+
+export function listWikiCategories(params?: { section?: WikiSection }) {
+  return request<{ items: AdminWikiCategoryItem[] }>({
+    url: '/admin/wiki/categories',
+    method: 'get',
+    params: getPageParams(params),
+  }).then((payload) => unwrapPayload(payload).items)
+}
+
+export function createWikiCategory(payload: WikiCategoryPayload) {
+  return unwrapResponse(
+    request<AdminWikiCategoryItem>({
+      url: '/admin/wiki/categories',
+      method: 'post',
+      data: payload,
+    }),
+  )
+}
+
+export function updateWikiCategory(id: string, payload: WikiCategoryPayload) {
+  return unwrapResponse(
+    request<AdminWikiCategoryItem>({
+      url: `/admin/wiki/categories/${id}`,
+      method: 'put',
+      data: payload,
+    }),
+  )
+}
+
+export function deleteWikiCategory(id: string) {
+  return unwrapResponse(request({ url: `/admin/wiki/categories/${id}`, method: 'delete' }))
+}
+
+export function reorderWikiCategories(ids: string[]) {
+  return unwrapResponse(
+    request({ url: '/admin/wiki/categories/reorder', method: 'post', data: { ids } }),
+  )
+}
+
+export function listWikiDocs(params?: {
+  section?: WikiSection
+  category_id?: string
+  page?: number
+  size?: number
+}) {
+  return request<PaginationData<AdminWikiDocMeta[]>>({
+    url: '/admin/wiki/docs',
+    method: 'get',
+    params: getPageParams(params),
+  }).then(unwrapPageData)
+}
+
+export function getWikiDoc(id: string) {
+  return unwrapResponse(
+    request<AdminWikiDocDetail>({ url: `/admin/wiki/docs/${id}`, method: 'get' }),
+  )
+}
+
+export function createWikiDoc(payload: WikiDocCreatePayload) {
+  return unwrapResponse(
+    request<AdminWikiDocDetail>({ url: '/admin/wiki/docs', method: 'post', data: payload }),
+  )
+}
+
+export function updateWikiDoc(id: string, payload: WikiDocUpdatePayload) {
+  return unwrapResponse(
+    request<AdminWikiDocDetail>({ url: `/admin/wiki/docs/${id}`, method: 'put', data: payload }),
+  )
+}
+
+export function publishWikiDoc(id: string) {
+  return unwrapResponse(request({ url: `/admin/wiki/docs/${id}/publish`, method: 'post' }))
+}
+
+export function unpublishWikiDoc(id: string) {
+  return unwrapResponse(request({ url: `/admin/wiki/docs/${id}/unpublish`, method: 'post' }))
+}
+
+export function reorderWikiDocs(ids: string[]) {
+  return unwrapResponse(
+    request({ url: '/admin/wiki/docs/reorder', method: 'post', data: { ids } }),
+  )
+}
+
+export function deleteWikiDoc(id: string) {
+  return unwrapResponse(request({ url: `/admin/wiki/docs/${id}`, method: 'delete' }))
+}
+
+export function uploadWikiImage(file: File) {
+  const formData = new FormData()
+  formData.append('file', file)
+  return unwrapResponse(
+    request<WikiImageUploadResult>({
+      url: '/admin/wiki/images',
+      method: 'post',
+      data: formData,
+      headers: { 'Content-Type': 'multipart/form-data' },
     }),
   )
 }
