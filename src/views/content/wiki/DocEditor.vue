@@ -55,7 +55,7 @@ const dirty = computed(() => {
 const categoryOptions = computed(() => [
   { label: '板块直属(无分类)', value: '' },
   ...props.categories
-    .filter((c) => doc.value?.section === 'major' && c.section === 'major')
+    .filter((c) => !!doc.value && c.section === doc.value.section)
     .map((c) => ({ label: c.name, value: c.id })),
 ])
 
@@ -90,7 +90,9 @@ async function saveDoc() {
       slug: form.slug.trim(),
       content: form.content,
       // 空字符串 = 移到板块直属
-      category_id: doc.value.section === 'major' ? form.category_id : undefined,
+      // 有分类选项时才提交 category_id（无分组板块恒为板块直属）
+      category_id:
+        categoryOptions.value.length > 1 ? form.category_id : undefined,
     })
     message.success('已保存')
     await loadDoc()
@@ -166,7 +168,7 @@ defineExpose({ dirty })
         maxlength="128"
       />
       <NSelect
-        v-if="doc.section === 'major'"
+        v-if="categoryOptions.length > 1"
         v-model:value="form.category_id"
         :disabled="!props.canEdit"
         :options="categoryOptions"

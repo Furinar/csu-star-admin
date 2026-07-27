@@ -19,6 +19,7 @@ import type {
   AdminWikiCategoryItem,
   AdminWikiDocDetail,
   AdminWikiDocMeta,
+  AdminWikiSectionMeta,
   WikiCategoryPayload,
   WikiDocCreatePayload,
   WikiDocUpdatePayload,
@@ -519,6 +520,13 @@ export function testMailProvider(id: string, to: string) {
 // ---------- Wiki 文档管理 ----------
 // 说明：本段由 Claude 依据 views/content/wiki 的调用点、types/admin.ts 的类型
 // 与后端 router/admin.go 的路由重建，原始实现在一次误操作中丢失，请 review。
+
+export function listWikiSections() {
+  return request<{ items: AdminWikiSectionMeta[] }>({
+    url: '/admin/wiki/sections',
+    method: 'get',
+  }).then((payload) => unwrapPayload(payload).items)
+}
 
 export function listWikiCategories(params?: { section?: WikiSection }) {
   return request<{ items: AdminWikiCategoryItem[] }>({

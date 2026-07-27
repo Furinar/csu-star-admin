@@ -483,7 +483,15 @@ export interface MailProviderListResult {
   warnings?: string[]
 }
 
-export type WikiSection = 'compass' | 'major'
+/** 与后端 wiki_sections.key 对齐；可扩展 */
+export type WikiSection = string
+
+export interface AdminWikiSectionMeta {
+  key: string
+  title: string
+  sort_order: number
+  allow_categories: boolean
+}
 
 export interface AdminWikiCategoryItem {
   id: string

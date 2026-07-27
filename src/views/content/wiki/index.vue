@@ -20,6 +20,7 @@ import {
   deleteWikiCategory,
   listWikiCategories,
   listWikiDocs,
+  listWikiSections,
   reorderWikiCategories,
   reorderWikiDocs,
   updateWikiCategory,
@@ -31,7 +32,12 @@ import { resolveErrorMessage } from '@/utils/admin'
 import CategoryModal from './CategoryModal.vue'
 import DocEditor from './DocEditor.vue'
 
-import type { AdminWikiCategoryItem, AdminWikiDocMeta, WikiSection } from '@/types/admin'
+import type {
+  AdminWikiCategoryItem,
+  AdminWikiDocMeta,
+  AdminWikiSectionMeta,
+  WikiSection,
+} from '@/types/admin'
 import type { TreeDropInfo, TreeOption } from 'naive-ui'
 
 defineOptions({
@@ -44,11 +50,20 @@ const userStore = useUserStore()
 const canEdit = computed(() => userStore.user.role === 'admin')
 
 const loading = ref(false)
+const sectionsMeta = ref<AdminWikiSectionMeta[]>([
+  { key: 'compass', title: '入坑指南', sort_order: 10, allow_categories: false },
+  { key: 'major', title: '专业指北', sort_order: 20, allow_categories: true },
+])
 const categories = ref<AdminWikiCategoryItem[]>([])
 const docs = ref<AdminWikiDocMeta[]>([])
 const section = ref<WikiSection>('compass')
 const selectedDocId = ref<string | null>(null)
 const editorRef = ref<InstanceType<typeof DocEditor> | null>(null)
+
+const currentSectionMeta = computed(
+  () => sectionsMeta.value.find((s) => s.key === section.value) ?? null,
+)
+const allowCategories = computed(() => currentSectionMeta.value?.allow_categories ?? false)
 
 const categoryModal = reactive<{
   show: boolean
@@ -64,11 +79,13 @@ const docModal = reactive<{
   form: { title: string; category_id: string }
 }>({ show: false, saving: false, form: { title: '', category_id: '' } })
 
-const majorCategories = computed(() => categories.value.filter((c) => c.section === 'major'))
+const sectionCategories = computed(() =>
+  categories.value.filter((c) => c.section === section.value),
+)
 
 const docCategoryOptions = computed(() => [
   { label: '板块直属(无分类)', value: '' },
-  ...majorCategories.value.map((c) => ({ label: c.name, value: c.id })),
+  ...sectionCategories.value.map((c) => ({ label: c.name, value: c.id })),
 ])
 
 function docNode(doc: AdminWikiDocMeta): TreeOption {
@@ -84,10 +101,12 @@ function docNode(doc: AdminWikiDocMeta): TreeOption {
 function treeData(sec: WikiSection): TreeOption[] {
   const sectionDocs = docs.value.filter((d) => d.section === sec)
   const rootDocs = sectionDocs.filter((d) => !d.category_id).map(docNode)
-  if (sec === 'compass') {
+  const meta = sectionsMeta.value.find((s) => s.key === sec)
+  if (!meta?.allow_categories) {
     return rootDocs
   }
-  const categoryNodes = majorCategories.value.map((c) => ({
+  const cats = categories.value.filter((c) => c.section === sec)
+  const categoryNodes = cats.map((c) => ({
     key: `cat:${c.id}`,
     label: c.name,
     children: sectionDocs.filter((d) => d.category_id === c.id).map(docNode),
@@ -95,17 +114,23 @@ function treeData(sec: WikiSection): TreeOption[] {
   return [...rootDocs, ...categoryNodes]
 }
 
-const compassTree = computed(() => treeData('compass'))
-const majorTree = computed(() => treeData('major'))
+const currentTree = computed(() => treeData(section.value))
 const selectedKeys = computed(() => (selectedDocId.value ? [`doc:${selectedDocId.value}`] : []))
 
 async function loadAll() {
   loading.value = true
   try {
-    const [categoryItems, docPage] = await Promise.all([
+    const [sectionItems, categoryItems, docPage] = await Promise.all([
+      listWikiSections().catch(() => sectionsMeta.value),
       listWikiCategories(),
       listWikiDocs({ size: 200 }),
     ])
+    if (Array.isArray(sectionItems) && sectionItems.length > 0) {
+      sectionsMeta.value = sectionItems
+      if (!sectionsMeta.value.some((s) => s.key === section.value)) {
+        section.value = sectionsMeta.value[0]!.key
+      }
+    }
     categories.value = categoryItems
     docs.value = docPage.items
   } catch (error) {
@@ -175,7 +200,7 @@ async function handleDrop({ node, dragNode, dropPosition }: TreeDropInfo) {
 
   const isCategory = dragKey.startsWith('cat:')
   const siblings = isCategory
-    ? majorCategories.value.map((c) => c.id)
+    ? sectionCategories.value.map((c) => c.id)
     : docs.value
         .filter((d) => {
           const drag = docs.value.find((x) => x.id === dragKey.slice(4))
@@ -225,7 +250,7 @@ async function submitCategory(name: string) {
   categoryModal.saving = true
   try {
     if (categoryModal.mode === 'create') {
-      await createWikiCategory({ section: 'major', name })
+      await createWikiCategory({ section: section.value, name })
       message.success('分类已创建')
     } else if (categoryModal.id) {
       await updateWikiCategory(categoryModal.id, { name })
@@ -251,7 +276,7 @@ async function removeCategory(category: AdminWikiCategoryItem) {
 }
 
 const selectedCategoryForActions = computed(() =>
-  majorCategories.value.length > 0 ? majorCategories.value : [],
+  sectionCategories.value.length > 0 ? sectionCategories.value : [],
 )
 
 // ---------- 新建文档 ----------
@@ -269,7 +294,7 @@ async function submitCreateDoc() {
       section: section.value,
       title: docModal.form.title.trim(),
       category_id:
-        section.value === 'major' && docModal.form.category_id
+        allowCategories.value && docModal.form.category_id
           ? docModal.form.category_id
           : undefined,
     })
@@ -300,7 +325,7 @@ onMounted(() => {
       :title="canEdit ? 'Wiki 文档' : 'Wiki 查看'"
       :description="
         canEdit
-          ? '管理「入坑指南」「专业指北」两个板块的文档:编辑 Markdown 正文、调整目录结构与发布状态,发布后即在主站生存指北页可见。'
+          ? '管理各 Wiki 板块文档:编辑 Markdown 正文、调整目录结构与发布状态,发布后即在主站生存指北页可见。板块由后端注册表驱动,可扩展。'
           : '查看 Wiki 文档内容与发布状态。'
       "
     />
@@ -316,12 +341,10 @@ onMounted(() => {
           size="small"
         >
           <NTabPane
-            name="compass"
-            tab="入坑指南"
-          />
-          <NTabPane
-            name="major"
-            tab="专业指北"
+            v-for="sec in sectionsMeta"
+            :key="sec.key"
+            :name="sec.key"
+            :tab="sec.title"
           />
         </NTabs>
 
@@ -338,7 +361,7 @@ onMounted(() => {
             新建文档
           </NButton>
           <NButton
-            v-if="section === 'major'"
+            v-if="allowCategories"
             size="small"
             secondary
             @click="openCreateCategory"
@@ -349,7 +372,7 @@ onMounted(() => {
 
         <div class="min-h-0 flex-1 overflow-auto">
           <NTree
-            :data="section === 'compass' ? compassTree : majorTree"
+            :data="currentTree"
             :selected-keys="selectedKeys"
             :draggable="canEdit"
             :allow-drop="allowDrop"
@@ -362,7 +385,7 @@ onMounted(() => {
         </div>
 
         <div
-          v-if="canEdit && section === 'major' && selectedCategoryForActions.length"
+          v-if="canEdit && allowCategories && selectedCategoryForActions.length"
           class="border-t border-neutral-200 pt-2 dark:border-neutral-700"
         >
           <div class="mb-1 text-xs text-neutral-400">分类操作</div>
@@ -443,7 +466,7 @@ onMounted(() => {
           maxlength="128"
         />
         <NSelect
-          v-if="section === 'major'"
+          v-if="allowCategories"
           v-model:value="docModal.form.category_id"
           :options="docCategoryOptions"
           placeholder="所属分类"
