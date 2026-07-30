@@ -17,16 +17,17 @@ const {
 
 defineSlots<CollapseTransitionTriggerSlots>()
 
-const collapsed = defineModel<boolean>({ default: undefined })
+// 可选 v-model；未绑定时用 defaultCollapsed，勿写 default: undefined（vue-tsc 不接受）
+const collapsed = defineModel<boolean>()
 
 defineOptions({
   inheritAttrs: false,
 })
 
-const mergedCollapsed = computed(() => collapsed.value ?? defaultCollapsed)
+const mergedCollapsed = computed((): boolean => collapsed.value ?? defaultCollapsed ?? false)
 
 const handleTriggerClick = () => {
-  collapsed.value = !collapsed.value
+  collapsed.value = !mergedCollapsed.value
 }
 </script>
 <template>
