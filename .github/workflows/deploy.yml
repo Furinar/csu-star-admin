@@ -1,0 +1,56 @@
+# 管理端 CD：push 到 main 后构建并上传 COS
+# 生产路径：admin.csustar.wiki → 腾讯云 CDN → COS 桶 csustar-admin-1386419037
+# 与 AGENTS.md 一致：admin 不在源站目录，只上 COS + CDN
+name: Deploy Admin
+
+on:
+  push:
+    branches:
+      - main
+
+concurrency:
+  group: admin-deploy-main
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 10
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build production
+        run: pnpm run build
+        env:
+          VITE_APP_NAME: CSU-Star Admin
+          VITE_APP_TITLE: CSU-Star 管理端
+          VITE_API_BASE_URL: https://api.csustar.wiki
+          VITE_SITE_BASE_API: https://api.csustar.wiki
+          VITE_WATERMARK_CONTENT: CSU-Star Admin
+
+      - name: Deploy to COS
+        run: pnpm run deploy:cos:only
+        env:
+          # 密钥只放 GitHub Secrets；桶名/地域为公开配置，与 .env.cos.example 一致
+          COS_SECRET_ID: ${{ secrets.COS_SECRET_ID }}
+          COS_SECRET_KEY: ${{ secrets.COS_SECRET_KEY }}
+          COS_BUCKET: csustar-admin-1386419037
+          COS_REGION: ap-shanghai
+          COS_PREFIX: ""
+          COS_UPLOAD_CONCURRENCY: "6"
