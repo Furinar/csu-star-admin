@@ -25,7 +25,8 @@ const statCards = computed(() => {
     { label: '待处理举报', value: data.pending_reports_count, icon: 'ph--warning-circle' },
     { label: '待处理纠错', value: data.pending_corrections_count, icon: 'ph--pencil-line' },
     {
-      label: '待处理反馈',
+      // 后端统计的是 pending + processing 两种状态，标签需如实反映
+      label: '待处理/处理中反馈',
       value: data.pending_feedbacks_count,
       icon: 'ph--chat-circle-dots',
     },
@@ -38,6 +39,13 @@ const statCards = computed(() => {
     { label: '课程总数', value: data.total_courses, icon: 'ph--book-open-text' },
     { label: '教师总数', value: data.total_teachers, icon: 'ph--chalkboard-teacher' },
     { label: '资源总数', value: data.total_resources, icon: 'ph--files' },
+    { label: '评价总数', value: data.total_evaluations, icon: 'ph--star' },
+    {
+      hint: '资源 / 课程 / 教师',
+      icon: 'ph--trash',
+      label: '已删除内容',
+      value: data.deleted_resources_count + data.deleted_courses_count + data.deleted_teachers_count,
+    },
   ]
 })
 

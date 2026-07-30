@@ -2,12 +2,15 @@
 import { computed, ref } from 'vue'
 
 import { useUserStore } from '@/stores'
+import { resolveAvatarUrl } from '@/utils/admin'
 
 type LoadState = 'success' | 'error' | 'loading'
 
 const userStore = useUserStore()
 
-const avatarUrl = computed(() => userStore.user.avatar)
+// 后端可能给出 `identicon:<md5>` 哨兵值。此前它被直接塞进 <img src>，
+// 靠 onImgError 兜底才显示占位图——代价是每次都发一个必然失败的请求并在控制台报错。
+const avatarUrl = computed(() => resolveAvatarUrl(userStore.user.avatar))
 
 const loadState = ref<LoadState>('loading')
 

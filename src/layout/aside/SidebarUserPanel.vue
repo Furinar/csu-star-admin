@@ -4,15 +4,16 @@ import { computed } from 'vue'
 import { ButtonAnimation } from '@/components'
 import UserAvatar from '@/components/UserAvatar.vue'
 import UserDropdown from '@/components/UserDropdown.vue'
+import { userRoleFullDict } from '@/constants'
 import { toRefsPreferencesStore, toRefsUserStore } from '@/stores'
 
 const { sidebarMenu } = toRefsPreferencesStore()
 
 const { user } = toRefsUserStore()
 
-const roleLabel = computed(() => {
-  return user.value.role === 'admin' ? '系统管理员' : '内容审核员'
-})
+// 原来是本地三元表达式，措辞与 utils/admin.ts 的 roleLabel 不一致；
+// 现在走同一份字典的长称谓版本，且不会把未知角色渲染成「内容审核员」。
+const roleLabel = computed(() => userRoleFullDict.label(user.value.role))
 </script>
 <template>
   <div

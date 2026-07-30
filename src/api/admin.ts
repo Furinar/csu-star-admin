@@ -16,6 +16,18 @@ import type {
   AdminUserItem,
   AdminUserUpdatePayload,
   AdminUserViolationItem,
+  AdminWikiCategoryItem,
+  AdminWikiDocDetail,
+  AdminWikiDocMeta,
+  AdminWikiSectionMeta,
+  WikiCategoryPayload,
+  WikiDocCreatePayload,
+  WikiDocUpdatePayload,
+  WikiImageUploadResult,
+  WikiSection,
+  MailProviderListResult,
+  MailProviderItem,
+  MailProviderPayload,
   AnnouncementPayload,
   CorrectionHandlePayload,
   CoursePayload,
@@ -41,6 +53,9 @@ function unwrapPageData<T>(payload: ResponseBody<PaginationData<T[]>>) {
   return {
     items: data.items || data.list || [],
     total: data.total || 0,
+    // 后端会归一化 page/size，回显值才是真正生效的分页参数
+    page: data.page,
+    size: data.size,
   }
 }
 
@@ -153,6 +168,10 @@ export function listAnnouncements(params: { page?: number; size?: number }) {
   }).then(unwrapPageData)
 }
 
+/*
+ * create / update 的返回体与列表接口是同一个 DTO（后端在事务提交后统一回读），
+ * 所以可以安全地直接用来做乐观更新，不必整表重载。
+ */
 export function createAnnouncement(
   payload: Required<Pick<AnnouncementPayload, 'title' | 'content'>> & AnnouncementPayload,
 ) {
@@ -240,7 +259,7 @@ export function listCourseRelations(courseId: string) {
 
 export function addCourseRelation(courseId: string, teacherId: string) {
   return unwrapResponse(
-    request({
+    request<unknown>({
       url: `/admin/courses/${courseId}/relations`,
       method: 'post',
       data: { teacher_id: teacherId },
@@ -313,7 +332,7 @@ export function listTeacherRelations(teacherId: string) {
 
 export function addTeacherRelation(teacherId: string, courseId: string) {
   return unwrapResponse(
-    request({
+    request<unknown>({
       url: `/admin/teachers/${teacherId}/relations`,
       method: 'post',
       data: { course_id: courseId },
@@ -448,4 +467,164 @@ export function listAuditLogs(params: {
     method: 'get',
     params: getPageParams(params),
   }).then(unwrapPageData)
+}
+
+export function listMailProviders() {
+  return unwrapResponse(
+    request<MailProviderListResult>({
+      url: '/admin/mail-providers',
+      method: 'get',
+    }),
+  )
+}
+
+export function createMailProvider(payload: MailProviderPayload) {
+  return unwrapResponse(
+    request<MailProviderItem>({
+      url: '/admin/mail-providers',
+      method: 'post',
+      data: payload,
+    }),
+  )
+}
+
+export function updateMailProvider(id: string, payload: MailProviderPayload) {
+  return unwrapResponse(
+    request({
+      url: `/admin/mail-providers/${id}`,
+      method: 'put',
+      data: payload,
+    }),
+  )
+}
+
+export function deleteMailProvider(id: string) {
+  return unwrapResponse(
+    request({
+      url: `/admin/mail-providers/${id}`,
+      method: 'delete',
+    }),
+  )
+}
+
+export function testMailProvider(id: string, to: string) {
+  return unwrapResponse(
+    request({
+      url: `/admin/mail-providers/${id}/test`,
+      method: 'post',
+      data: { to },
+    }),
+  )
+}
+
+// ---------- Wiki 文档管理 ----------
+// 说明：本段由 Claude 依据 views/content/wiki 的调用点、types/admin.ts 的类型
+// 与后端 router/admin.go 的路由重建，原始实现在一次误操作中丢失，请 review。
+
+export function listWikiSections() {
+  return request<{ items: AdminWikiSectionMeta[] }>({
+    url: '/admin/wiki/sections',
+    method: 'get',
+  }).then((payload) => unwrapPayload(payload).items)
+}
+
+export function listWikiCategories(params?: { section?: WikiSection }) {
+  return request<{ items: AdminWikiCategoryItem[] }>({
+    url: '/admin/wiki/categories',
+    method: 'get',
+    params: getPageParams(params),
+  }).then((payload) => unwrapPayload(payload).items)
+}
+
+export function createWikiCategory(payload: WikiCategoryPayload) {
+  return unwrapResponse(
+    request<AdminWikiCategoryItem>({
+      url: '/admin/wiki/categories',
+      method: 'post',
+      data: payload,
+    }),
+  )
+}
+
+export function updateWikiCategory(id: string, payload: WikiCategoryPayload) {
+  return unwrapResponse(
+    request<AdminWikiCategoryItem>({
+      url: `/admin/wiki/categories/${id}`,
+      method: 'put',
+      data: payload,
+    }),
+  )
+}
+
+export function deleteWikiCategory(id: string) {
+  return unwrapResponse(request({ url: `/admin/wiki/categories/${id}`, method: 'delete' }))
+}
+
+export function reorderWikiCategories(ids: string[]) {
+  return unwrapResponse(
+    request({ url: '/admin/wiki/categories/reorder', method: 'post', data: { ids } }),
+  )
+}
+
+export function listWikiDocs(params?: {
+  section?: WikiSection
+  category_id?: string
+  page?: number
+  size?: number
+}) {
+  return request<PaginationData<AdminWikiDocMeta[]>>({
+    url: '/admin/wiki/docs',
+    method: 'get',
+    params: getPageParams(params),
+  }).then(unwrapPageData)
+}
+
+export function getWikiDoc(id: string) {
+  return unwrapResponse(
+    request<AdminWikiDocDetail>({ url: `/admin/wiki/docs/${id}`, method: 'get' }),
+  )
+}
+
+export function createWikiDoc(payload: WikiDocCreatePayload) {
+  return unwrapResponse(
+    request<AdminWikiDocDetail>({ url: '/admin/wiki/docs', method: 'post', data: payload }),
+  )
+}
+
+export function updateWikiDoc(id: string, payload: WikiDocUpdatePayload) {
+  return unwrapResponse(
+    request<AdminWikiDocDetail>({ url: `/admin/wiki/docs/${id}`, method: 'put', data: payload }),
+  )
+}
+
+export function publishWikiDoc(id: string) {
+  return unwrapResponse(request({ url: `/admin/wiki/docs/${id}/publish`, method: 'post' }))
+}
+
+export function unpublishWikiDoc(id: string) {
+  return unwrapResponse(request({ url: `/admin/wiki/docs/${id}/unpublish`, method: 'post' }))
+}
+
+export function reorderWikiDocs(ids: string[]) {
+  return unwrapResponse(
+    request({ url: '/admin/wiki/docs/reorder', method: 'post', data: { ids } }),
+  )
+}
+
+export function deleteWikiDoc(id: string) {
+  return unwrapResponse(request({ url: `/admin/wiki/docs/${id}`, method: 'delete' }))
+}
+
+export function uploadWikiImage(file: File) {
+  const formData = new FormData()
+  formData.append('file', file)
+  // 不要手写 Content-Type: multipart/form-data——缺少 boundary 时 Gin 解析不到 file。
+  // 交给浏览器/axios 根据 FormData 自动带 boundary。
+  return unwrapResponse(
+    request<WikiImageUploadResult>({
+      url: '/admin/wiki/images',
+      method: 'post',
+      data: formData,
+    }),
+  )
 }

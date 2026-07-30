@@ -64,7 +64,7 @@ const signInForm = reactive({
 })
 
 const signInFormRules: Record<string, FormItemRule[]> = {
-  email: [{ required: true, message: '请输入校园邮箱', trigger: ['input'] }],
+  email: [{ required: true, message: '请输入邮箱', trigger: ['input'] }],
   password: [{ required: true, message: '请输入密码', trigger: ['input'] }],
 }
 
@@ -192,7 +192,7 @@ onUnmounted(() => {
               >
                 <NInput
                   v-model:value="signInForm.email"
-                  placeholder="请输入校园邮箱"
+                  placeholder="请输入邮箱"
                   clearable
                   :theme-overrides="
                     isDark

@@ -1,6 +1,6 @@
 <script setup lang="tsx">
-import { NButton, NCard, NDataTable, NDescriptions, NDescriptionsItem, NDrawer, NDrawerContent, NInput, NSelect, NSpace, useMessage } from 'naive-ui'
-import { computed, h, onMounted, reactive, ref } from 'vue'
+import { NButton, NCard, NDataTable, NDescriptions, NDescriptionsItem, NDrawer, NDrawerContent, NInput, NSelect, useMessage } from 'naive-ui'
+import { computed, h, reactive, ref } from 'vue'
 
 import {
   approveSupplementRequest,
@@ -8,9 +8,12 @@ import {
   listSupplementRequests,
   rejectSupplementRequest,
 } from '@/api'
+import EnumTag from '@/components/admin/EnumTag.vue'
 import PageIntro from '@/components/admin/PageIntro.vue'
-import StatusTag from '@/components/admin/StatusTag.vue'
+import { useAdminTable } from '@/composables'
+import { supplementRequestTypeDict, supplementStatusDict } from '@/constants'
 import { courseTypeLabel, formatDateTime, resolveErrorMessage } from '@/utils/admin'
+import { dateTimeColumn, enumColumn, idColumn, userColumn } from '@/utils/table-columns'
 
 import type { SupplementRequestItem } from '@/types/admin'
 import type { DataTableColumns } from 'naive-ui'
@@ -20,17 +23,13 @@ defineOptions({
 })
 
 const message = useMessage()
-const loading = ref(false)
 const actionLoading = ref(false)
-const rows = ref<SupplementRequestItem[]>([])
-const total = ref(0)
-const filters = reactive({
-  status: '',
-  request_type: '',
-  keyword: '',
-  page: 1,
-  size: 10,
-})
+
+const { filters, loading, pagination, refresh, rows, search } = useAdminTable(
+  listSupplementRequests,
+  { keyword: '', request_type: '', status: '' },
+)
+
 const detail = reactive({
   show: false,
   item: null as SupplementRequestItem | null,
@@ -38,30 +37,27 @@ const detail = reactive({
 })
 
 const columns = computed<DataTableColumns<SupplementRequestItem>>(() => [
-  { title: '申请ID', key: 'id', width: 160 },
-  { title: '申请类型', key: 'request_type', width: 110 },
-  { title: '申请人', key: 'user', width: 150, render: (row) => row.user?.nickname || row.user_id },
+  idColumn('申请ID', 'id'),
+  enumColumn('申请类型', 'request_type', supplementRequestTypeDict, { width: 100 }),
+  userColumn('申请人', (row) => ({ brief: row.user, fallbackId: row.user_id }), { width: 150 }),
   {
-    title: '申请内容',
+    ellipsis: { tooltip: true },
     key: 'content',
-    minWidth: 240,
+    minWidth: 220,
     render: (row) =>
       row.request_type === 'teacher'
         ? `${row.teacher_name || '—'} / ${row.department_name || '未知学院'}`
         : `${row.course_name || '—'} / ${courseTypeLabel(row.course_type)}`,
+    title: '申请内容',
   },
   {
-    title: '状态',
     key: 'status',
-    width: 110,
-    render: (row) => h(StatusTag, { value: row.status }),
+    render: (row) => h(EnumTag, { dict: supplementStatusDict, value: row.status }),
+    title: '状态',
+    width: 100,
   },
-  {
-    title: '提交时间',
-    key: 'created_at',
-    width: 170,
-    render: (row) => formatDateTime(row.created_at),
-  },
+  userColumn('审核人', (row) => ({ fallbackId: row.reviewed_by }), { width: 130 }),
+  dateTimeColumn('提交时间', 'created_at'),
   {
     title: '操作',
     key: 'actions',
@@ -74,19 +70,6 @@ const columns = computed<DataTableColumns<SupplementRequestItem>>(() => [
       ),
   },
 ])
-
-async function loadSupplements() {
-  loading.value = true
-  try {
-    const data = await listSupplementRequests(filters)
-    rows.value = data.items
-    total.value = data.total
-  } catch (error) {
-    message.error(resolveErrorMessage(error))
-  } finally {
-    loading.value = false
-  }
-}
 
 async function openDetail(id: string) {
   actionLoading.value = true
@@ -113,7 +96,7 @@ async function approveCurrent() {
   try {
     detail.item = await approveSupplementRequest(detail.item.id, detail.reviewNote || undefined)
     message.success('审核通过')
-    await loadSupplements()
+    await refresh()
   } catch (error) {
     message.error(resolveErrorMessage(error))
   } finally {
@@ -127,17 +110,13 @@ async function rejectCurrent() {
   try {
     detail.item = await rejectSupplementRequest(detail.item.id, detail.reviewNote)
     message.success('已驳回补录申请')
-    await loadSupplements()
+    await refresh()
   } catch (error) {
     message.error(resolveErrorMessage(error))
   } finally {
     actionLoading.value = false
   }
 }
-
-onMounted(() => {
-  void loadSupplements()
-})
 </script>
 
 <template>
@@ -154,21 +133,14 @@ onMounted(() => {
           clearable
           placeholder="状态"
           class="w-40"
-          :options="[
-            { label: '待处理', value: 'pending' },
-            { label: '已通过', value: 'approved' },
-            { label: '已驳回', value: 'rejected' },
-          ]"
+          :options="supplementStatusDict.options()"
         />
         <NSelect
           v-model:value="filters.request_type"
           clearable
           placeholder="申请类型"
           class="w-40"
-          :options="[
-            { label: '老师', value: 'teacher' },
-            { label: '课程', value: 'course' },
-          ]"
+          :options="supplementRequestTypeDict.options()"
         />
         <NInput
           v-model:value="filters.keyword"
@@ -178,7 +150,7 @@ onMounted(() => {
         />
         <NButton
           type="primary"
-          @click="loadSupplements"
+          @click="search"
         >
           查询
         </NButton>
@@ -194,20 +166,8 @@ onMounted(() => {
         :loading="loading"
         :columns="columns"
         :data="rows"
-        :pagination="{
-          page: filters.page,
-          pageSize: filters.size,
-          itemCount: total,
-          onUpdatePage: (page: number) => {
-            filters.page = page
-            loadSupplements()
-          },
-          onUpdatePageSize: (size: number) => {
-            filters.size = size
-            filters.page = 1
-            loadSupplements()
-          },
-        }"
+        :pagination="pagination"
+        :scroll-x="1280"
       />
     </NCard>
 
@@ -225,9 +185,16 @@ onMounted(() => {
             :column="1"
             label-placement="left"
           >
-            <NDescriptionsItem label="申请类型">{{ detail.item.request_type }}</NDescriptionsItem>
+            <NDescriptionsItem label="申请类型">
+              {{ supplementRequestTypeDict.label(detail.item.request_type) }}
+            </NDescriptionsItem>
             <NDescriptionsItem label="申请人">{{ detail.item.user?.nickname || detail.item.user_id }}</NDescriptionsItem>
-            <NDescriptionsItem label="状态"><StatusTag :value="detail.item.status" /></NDescriptionsItem>
+            <NDescriptionsItem label="状态">
+              <EnumTag
+                :dict="supplementStatusDict"
+                :value="detail.item.status"
+              />
+            </NDescriptionsItem>
             <NDescriptionsItem label="联系方式">{{ detail.item.contact }}</NDescriptionsItem>
             <NDescriptionsItem
               v-if="detail.item.request_type === 'teacher'"
@@ -255,6 +222,18 @@ onMounted(() => {
             </NDescriptionsItem>
             <NDescriptionsItem label="备注">{{ detail.item.remark || '—' }}</NDescriptionsItem>
             <NDescriptionsItem label="提交时间">{{ formatDateTime(detail.item.created_at) }}</NDescriptionsItem>
+            <NDescriptionsItem
+              v-if="detail.item.status !== 'pending'"
+              label="审核时间"
+            >
+              {{ formatDateTime(detail.item.reviewed_at) }}
+            </NDescriptionsItem>
+            <NDescriptionsItem
+              v-if="detail.item.approved_target_id"
+              label="已创建记录"
+            >
+              {{ detail.item.approved_target_type }} · {{ detail.item.approved_target_id }}
+            </NDescriptionsItem>
           </NDescriptions>
 
           <NInput

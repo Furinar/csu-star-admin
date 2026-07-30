@@ -1,12 +1,18 @@
 <script setup lang="tsx">
-import { NButton, NCard, NDataTable, NDrawer, NDrawerContent, NInput, NSelect, NSpace, NText, useMessage } from 'naive-ui'
-import { computed, h, onMounted, reactive, ref } from 'vue'
+import { NAlert, NButton, NCard, NDataTable, NDrawer, NDrawerContent, NInput, NSelect, NText, useMessage } from 'naive-ui'
+import { computed, h, reactive, ref } from 'vue'
 
 import { handleCorrection, listCorrections } from '@/api'
-import JsonPreview from '@/components/admin/JsonPreview.vue'
+import EnumTag from '@/components/admin/EnumTag.vue'
 import PageIntro from '@/components/admin/PageIntro.vue'
-import StatusTag from '@/components/admin/StatusTag.vue'
+import { useAdminTable } from '@/composables'
+import {
+  correctionFieldDictOf,
+  correctionStatusDict,
+  correctionTargetTypeDict,
+} from '@/constants'
 import { formatDateTime, resolveErrorMessage } from '@/utils/admin'
+import { dateTimeColumn, enumColumn, idColumn, userColumn } from '@/utils/table-columns'
 
 import type { AdminCorrectionItem, CorrectionHandlePayload } from '@/types/admin'
 import type { DataTableColumns } from 'naive-ui'
@@ -16,59 +22,85 @@ defineOptions({
 })
 
 const message = useMessage()
-const loading = ref(false)
 const saving = ref(false)
-const rows = ref<AdminCorrectionItem[]>([])
-const total = ref(0)
-const filters = reactive({
+
+const { filters, loading, pagination, refresh, rows, search } = useAdminTable(listCorrections, {
   status: '',
-  page: 1,
-  size: 10,
-})
-const detail = reactive<{
-  show: boolean
-  row: AdminCorrectionItem | null
-  action: CorrectionHandlePayload['action']
-  remark: string
-}>({
-  show: false,
-  row: null,
-  action: 'approve',
-  remark: '',
 })
 
+const detail = reactive<{
+  action: CorrectionHandlePayload['action']
+  remark: string
+  row: AdminCorrectionItem | null
+  show: boolean
+}>({
+  action: 'approve',
+  remark: '',
+  row: null,
+  show: false,
+})
+
+/** 有中文名（如学院）时优先显示中文名，否则显示原始值。 */
+function displayValue(raw?: null | string, display?: null | string) {
+  if (display) return display
+  return raw && raw.trim() !== '' ? raw : '（空）'
+}
+
+function fieldLabel(row: AdminCorrectionItem) {
+  return correctionFieldDictOf(row.target_type).label(row.field)
+}
+
 const columns = computed<DataTableColumns<AdminCorrectionItem>>(() => [
-  { title: '纠错ID', key: 'id', width: 160 },
-  { title: '目标类型', key: 'target_type', width: 120 },
-  { title: '目标ID', key: 'target_id', width: 160 },
-  { title: '字段', key: 'field', width: 140 },
-  { title: '建议值', key: 'suggested_value', minWidth: 220, ellipsis: { tooltip: true } },
+  idColumn('纠错ID', 'id'),
+  userColumn('提交人', (row) => ({ brief: row.user, fallbackId: row.user_id })),
+  enumColumn('目标类型', 'target_type', correctionTargetTypeDict, { width: 100 }),
+  idColumn('目标ID', 'target_id'),
   {
-    title: '状态',
+    key: 'field',
+    // 字段名按目标类型取字典：'name' 对课程是「课程名称」、对教师是「教师姓名」
+    render: (row) => fieldLabel(row),
+    title: '纠错字段',
+    width: 120,
+  },
+  {
+    ellipsis: { tooltip: true },
+    key: 'current_value',
+    // 只给「建议值」而不给「当前值」，审核员无从判断这条建议是否该采纳
+    render: (row) => displayValue(row.current_value, row.current_value_display),
+    title: '当前值',
+    minWidth: 160,
+  },
+  {
+    ellipsis: { tooltip: true },
+    key: 'suggested_value',
+    render: (row) => displayValue(row.suggested_value, row.suggested_value_display),
+    title: '建议值',
+    minWidth: 160,
+  },
+  {
     key: 'status',
-    width: 110,
-    render: (row) => h(StatusTag, { value: row.status }),
-  },
-  {
-    title: '提交时间',
-    key: 'created_at',
-    width: 170,
-    render: (row) => formatDateTime(row.created_at),
-  },
-  {
-    title: '操作',
-    key: 'actions',
+    render: (row) => h(EnumTag, { dict: correctionStatusDict, value: row.status }),
+    title: '状态',
     width: 100,
+  },
+  userColumn('处理人', (row) => ({ brief: row.processor, fallbackId: row.processor_id }), {
+    width: 150,
+  }),
+  dateTimeColumn('提交时间', 'created_at'),
+  {
+    key: 'actions',
     render: (row) =>
       h(
         NButton,
         {
-          size: 'small',
-          secondary: true,
           onClick: () => openDetail(row),
+          secondary: true,
+          size: 'small',
         },
         { default: () => '查看' },
       ),
+    title: '操作',
+    width: 90,
   },
 ])
 
@@ -95,19 +127,6 @@ function rejectCurrent() {
   void submitAction()
 }
 
-async function loadCorrections() {
-  loading.value = true
-  try {
-    const data = await listCorrections(filters)
-    rows.value = data.items
-    total.value = data.total
-  } catch (error) {
-    message.error(resolveErrorMessage(error))
-  } finally {
-    loading.value = false
-  }
-}
-
 async function submitAction() {
   if (!detail.row || detail.row.status !== 'pending') return
   saving.value = true
@@ -116,26 +135,22 @@ async function submitAction() {
       action: detail.action,
       remark: detail.remark || undefined,
     })
-    message.success('处理成功')
+    message.success(detail.action === 'approve' ? '已采纳' : '已拒绝')
     closeDetail()
-    await loadCorrections()
+    await refresh()
   } catch (error) {
     message.error(resolveErrorMessage(error))
   } finally {
     saving.value = false
   }
 }
-
-onMounted(() => {
-  void loadCorrections()
-})
 </script>
 
 <template>
   <div class="flex h-full flex-col gap-4 overflow-auto p-4">
     <PageIntro
       title="纠错处理"
-      description="查看纠错建议，核对建议值后执行采纳或拒绝。"
+      description="对比当前值与建议值，核对无误后执行采纳或拒绝。"
     />
 
     <NCard class="rounded-xl">
@@ -145,15 +160,11 @@ onMounted(() => {
           placeholder="状态筛选"
           clearable
           class="w-44"
-          :options="[
-            { label: '待处理', value: 'pending' },
-            { label: '已采纳', value: 'accepted' },
-            { label: '已拒绝', value: 'rejected' },
-          ]"
+          :options="correctionStatusDict.options()"
         />
         <NButton
           type="primary"
-          @click="loadCorrections"
+          @click="search"
         >
           查询
         </NButton>
@@ -169,45 +180,66 @@ onMounted(() => {
         :loading="loading"
         :columns="columns"
         :data="rows"
-        :pagination="{
-          page: filters.page,
-          pageSize: filters.size,
-          itemCount: total,
-          onUpdatePage: (page: number) => {
-            filters.page = page
-            loadCorrections()
-          },
-          onUpdatePageSize: (size: number) => {
-            filters.size = size
-            filters.page = 1
-            loadCorrections()
-          },
-        }"
+        :pagination="pagination"
+        :scroll-x="1500"
       />
     </NCard>
 
     <NDrawer
       v-model:show="detail.show"
-      :width="520"
+      :width="560"
     >
       <NDrawerContent title="纠错详情">
         <div
           v-if="detail.row"
           class="space-y-4"
         >
+          <NAlert
+            v-if="detail.row.target_missing"
+            type="warning"
+            :bordered="false"
+          >
+            纠错目标已被删除，当前值不可用，采纳将会失败。
+          </NAlert>
+
           <div class="grid grid-cols-2 gap-3 text-sm">
-            <div>目标类型：{{ detail.row.target_type }}</div>
+            <div>目标类型：{{ correctionTargetTypeDict.label(detail.row.target_type) }}</div>
+            <div>纠错字段：{{ fieldLabel(detail.row) }}</div>
             <div>目标 ID：{{ detail.row.target_id }}</div>
-            <div>纠错字段：{{ detail.row.field }}</div>
-            <div>状态：<StatusTag :value="detail.row.status" /></div>
+            <div>状态：<EnumTag :dict="correctionStatusDict" :value="detail.row.status" /></div>
+            <div>提交人：{{ detail.row.user?.nickname || detail.row.user_id }}</div>
+            <div>提交时间：{{ formatDateTime(detail.row.created_at) }}</div>
           </div>
 
           <NCard
             size="small"
-            title="建议值"
+            title="修改对比"
           >
-            <div class="whitespace-pre-wrap break-all text-sm">{{ detail.row.suggested_value }}</div>
+            <div class="space-y-2 text-sm">
+              <div>
+                <div class="text-xs opacity-60">当前值</div>
+                <div class="whitespace-pre-wrap break-all">
+                  {{ displayValue(detail.row.current_value, detail.row.current_value_display) }}
+                </div>
+              </div>
+              <div class="text-center text-xs opacity-60">↓</div>
+              <div>
+                <div class="text-xs opacity-60">建议值</div>
+                <div class="whitespace-pre-wrap break-all font-medium">
+                  {{ displayValue(detail.row.suggested_value, detail.row.suggested_value_display) }}
+                </div>
+              </div>
+            </div>
           </NCard>
+
+          <div
+            v-if="detail.row.status !== 'pending'"
+            class="grid grid-cols-2 gap-3 text-sm"
+          >
+            <div>处理人：{{ detail.row.processor?.nickname || detail.row.processor_id || '—' }}</div>
+            <div>处理时间：{{ formatDateTime(detail.row.processed_at) }}</div>
+            <div class="col-span-2">处理备注：{{ detail.row.process_note || '—' }}</div>
+          </div>
 
           <NInput
             v-if="detail.row.status === 'pending'"

@@ -1,11 +1,14 @@
 <script setup lang="tsx">
 import { NButton, NCard, NDataTable, NInput, NModal, NSelect, useMessage } from 'naive-ui'
-import { computed, h, onMounted, reactive, ref } from 'vue'
+import { computed, h, reactive, ref } from 'vue'
 
 import { listFeedbacks, replyFeedback } from '@/api'
+import EnumTag from '@/components/admin/EnumTag.vue'
 import PageIntro from '@/components/admin/PageIntro.vue'
-import StatusTag from '@/components/admin/StatusTag.vue'
+import { useAdminTable } from '@/composables'
+import { feedbackStatusDict, feedbackTypeDict } from '@/constants'
 import { formatDateTime, resolveErrorMessage } from '@/utils/admin'
+import { dateTimeColumn, enumColumn, idColumn, textColumn, userColumn } from '@/utils/table-columns'
 
 import type { AdminFeedbackItem } from '@/types/admin'
 import type { DataTableColumns } from 'naive-ui'
@@ -15,15 +18,12 @@ defineOptions({
 })
 
 const message = useMessage()
-const loading = ref(false)
 const saving = ref(false)
-const rows = ref<AdminFeedbackItem[]>([])
-const total = ref(0)
-const filters = reactive({
+
+const { filters, loading, pagination, refresh, rows, search } = useAdminTable(listFeedbacks, {
   status: '',
-  page: 1,
-  size: 10,
 })
+
 const replyModal = reactive({
   show: false,
   row: null as AdminFeedbackItem | null,
@@ -32,22 +32,27 @@ const replyModal = reactive({
 })
 
 const columns = computed<DataTableColumns<AdminFeedbackItem>>(() => [
-  { title: '反馈ID', key: 'id', width: 160 },
-  { title: '类型', key: 'type', width: 120 },
-  { title: '标题', key: 'title', minWidth: 200 },
-  { title: '用户', key: 'user', width: 150, render: (row) => row.user?.nickname || row.user_id },
+  idColumn('反馈ID', 'id'),
+  enumColumn('类型', 'type', feedbackTypeDict, { width: 100 }),
+  textColumn('标题', 'title', { minWidth: 200 }),
+  userColumn('用户', (row) => ({ brief: row.user, fallbackId: row.user_id }), { width: 150 }),
   {
-    title: '状态',
     key: 'status',
-    width: 120,
-    render: (row) => h(StatusTag, { value: row.status }),
+    render: (row) => h(EnumTag, { dict: feedbackStatusDict, value: row.status }),
+    title: '状态',
+    width: 100,
   },
   {
-    title: '提交时间',
-    key: 'created_at',
-    width: 170,
-    render: (row) => formatDateTime(row.created_at),
+    key: 'attachments',
+    // 用户上传的证据此前完全不可见，回复时无从判断
+    render: (row) => (row.attachments?.length ? `${row.attachments.length} 个` : '—'),
+    title: '附件',
+    width: 80,
   },
+  userColumn('回复人', (row) => ({ brief: row.replier, fallbackId: row.replied_by }), {
+    width: 150,
+  }),
+  dateTimeColumn('提交时间', 'created_at'),
   {
     title: '操作',
     key: 'actions',
@@ -80,19 +85,6 @@ function closeReply() {
   replyModal.status = 'resolved'
 }
 
-async function loadFeedbacks() {
-  loading.value = true
-  try {
-    const data = await listFeedbacks(filters)
-    rows.value = data.items
-    total.value = data.total
-  } catch (error) {
-    message.error(resolveErrorMessage(error))
-  } finally {
-    loading.value = false
-  }
-}
-
 async function submitReply() {
   if (!replyModal.row) return
   saving.value = true
@@ -103,17 +95,13 @@ async function submitReply() {
     })
     message.success('回复成功')
     closeReply()
-    await loadFeedbacks()
+    await refresh()
   } catch (error) {
     message.error(resolveErrorMessage(error))
   } finally {
     saving.value = false
   }
 }
-
-onMounted(() => {
-  void loadFeedbacks()
-})
 </script>
 
 <template>
@@ -130,16 +118,11 @@ onMounted(() => {
           placeholder="状态筛选"
           clearable
           class="w-44"
-          :options="[
-            { label: '待处理', value: 'pending' },
-            { label: '处理中', value: 'processing' },
-            { label: '已解决', value: 'resolved' },
-            { label: '已关闭', value: 'closed' },
-          ]"
+          :options="feedbackStatusDict.options()"
         />
         <NButton
           type="primary"
-          @click="loadFeedbacks"
+          @click="search"
         >
           查询
         </NButton>
@@ -155,20 +138,8 @@ onMounted(() => {
         :loading="loading"
         :columns="columns"
         :data="rows"
-        :pagination="{
-          page: filters.page,
-          pageSize: filters.size,
-          itemCount: total,
-          onUpdatePage: (page: number) => {
-            filters.page = page
-            loadFeedbacks()
-          },
-          onUpdatePageSize: (size: number) => {
-            filters.size = size
-            filters.page = 1
-            loadFeedbacks()
-          },
-        }"
+        :pagination="pagination"
+        :scroll-x="1400"
       />
     </NCard>
 
@@ -185,14 +156,33 @@ onMounted(() => {
         <div class="rounded-lg bg-neutral-100 p-3 text-sm dark:bg-neutral-850">
           <div class="font-medium">{{ replyModal.row.title }}</div>
           <div class="mt-2 whitespace-pre-wrap">{{ replyModal.row.content }}</div>
+          <div
+            v-if="replyModal.row.attachments?.length"
+            class="mt-3 space-y-1"
+          >
+            <div class="text-xs opacity-60">附件</div>
+            <a
+              v-for="(item, index) in replyModal.row.attachments"
+              :key="index"
+              :href="item"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="block truncate text-xs underline"
+            >
+              {{ item }}
+            </a>
+          </div>
+        </div>
+        <div
+          v-if="replyModal.row.replied_at"
+          class="text-xs opacity-60"
+        >
+          上次回复：{{ replyModal.row.replier?.nickname || replyModal.row.replied_by || '—' }} ·
+          {{ formatDateTime(replyModal.row.replied_at) }}
         </div>
         <NSelect
           v-model:value="replyModal.status"
-          :options="[
-            { label: '处理中', value: 'processing' },
-            { label: '已解决', value: 'resolved' },
-            { label: '已关闭', value: 'closed' },
-          ]"
+          :options="feedbackStatusDict.options(['processing', 'resolved', 'closed'])"
         />
         <NInput
           v-model:value="replyModal.reply"
