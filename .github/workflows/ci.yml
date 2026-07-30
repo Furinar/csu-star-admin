@@ -1,0 +1,53 @@
+# 管理端 CI：PR 合入前校验类型 / lint / 单测 / 构建
+# 部署走 COS → CDN（admin.csustar.wiki），见 deploy.yml
+name: CI
+
+on:
+  pull_request:
+    branches:
+      - main
+
+concurrency:
+  group: admin-ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 10
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Type check
+        run: pnpm run type-check
+
+      - name: Lint
+        run: pnpm run lint:check
+
+      - name: Unit tests
+        run: pnpm exec vitest run
+
+      - name: Build
+        run: pnpm run build
+        env:
+          VITE_APP_NAME: CSU-Star Admin
+          VITE_APP_TITLE: CSU-Star 管理端
+          VITE_API_BASE_URL: https://api.csustar.wiki
+          VITE_SITE_BASE_API: https://api.csustar.wiki
+          VITE_WATERMARK_CONTENT: CSU-Star Admin

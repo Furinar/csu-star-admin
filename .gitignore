@@ -6,7 +6,6 @@ yarn-debug.log*
 yarn-error.log*
 pnpm-debug.log*
 lerna-debug.log*
-deploy-cos.mjs
 node_modules
 .DS_Store
 dist
@@ -14,7 +13,7 @@ dist-ssr
 coverage
 *.local
 
-# env files
+# env files（密钥与本机环境不入库；example 可提交）
 .env*
 !.env.example
 !.env.*.example
@@ -40,8 +39,7 @@ coverage
 CLAUDE.md
 AGENTS.md
 
-# Package lock files
+# 非 pnpm 的 lockfile（本仓库以 pnpm-lock.yaml 为准，需入库以供 CI）
 package-lock.json
-pnpm-lock.yaml
 yarn.lock
 bun.lock
